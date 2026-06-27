@@ -350,9 +350,9 @@ function renderFavs(){
   const e=$('faveditor'); if(!e) return;
   e.innerHTML=favList.map((f,i)=>
     `<div style="display:flex;gap:6px;margin-bottom:6px">
-       <input value="${(f.name||'').replace(/"/g,'&quot;')}" oninput="favList[${i}].name=this.value" placeholder=Label style=flex:1>
-       <select onchange="favList[${i}].match=this.value" style=flex:2>${favOpts(f.match)}</select>
-       <button class=sec onclick="favList.splice(${i},1);renderFavs()">✕</button>
+       <input value="${(f.name||'').replace(/"/g,'&quot;')}" oninput="favList[${i}].name=this.value" placeholder=Label style="flex:1;min-width:0">
+       <select onchange="favList[${i}].match=this.value" style="flex:2;min-width:0">${favOpts(f.match)}</select>
+       <button class=sec onclick="favList.splice(${i},1);renderFavs()" style="flex:none;width:auto;margin-top:0">✕</button>
      </div>`).join('');
 }
 function addFav(){ favList.push({name:'',match:''}); renderFavs(); }
