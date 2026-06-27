@@ -27,6 +27,7 @@
 #include "Status.h"
 #include "WebControl.h"
 #include "Ephem.h"
+#include "Aircraft.h"
 
 enum State { ST_PROVISION, ST_CONNECT, ST_FETCH, ST_CALIBRATE, ST_TRACK, ST_SLEEP };
 static State state;
@@ -59,7 +60,7 @@ static bool     s_idleRelaxed = false;
 // next-pass countdown). The rest point at one chosen object via the offline
 // ephemeris (Sun/Moon/planets/stars). Cycled on-screen: top-centre tap changes
 // category, top-corner taps step next/prev within it.
-enum TargetCat : uint8_t { CAT_SAT_AUTO, CAT_SUN, CAT_MOON, CAT_PLANET, CAT_STAR, CAT_FAVORITE, CAT_COUNT };
+enum TargetCat : uint8_t { CAT_SAT_AUTO, CAT_SUN, CAT_MOON, CAT_PLANET, CAT_STAR, CAT_FAVORITE, CAT_AIRCRAFT, CAT_COUNT };
 uint8_t g_targetCat = CAT_SAT_AUTO;        // extern in Status.h - the web picker writes it too
 int     g_targetIdx = 0;                   // index within the category (planet #, star #)
 
@@ -210,6 +211,7 @@ static void doFetch() {
         }
     }
     Sky::setSite(settings.lat, settings.lon, settings.altM);
+    Aircraft::setSite(settings.lat, settings.lon, settings.altM);
     Sky::setMinElevation(settings.minElevation);
     Sky::setFilter(settings.filter);
     Sky::setOrbitClass(settings.orbitClass);
@@ -251,6 +253,7 @@ static bool doFetchOffline() {
     if (!LittleFS.exists(TLE_FILE_PATH)) return false;
     UI::status("Offline mode", TFT_CYAN, "using cached data");
     Sky::setSite(settings.lat, settings.lon, settings.altM);
+    Aircraft::setSite(settings.lat, settings.lon, settings.altM);
     Sky::setMinElevation(settings.minElevation);
     Sky::setFilter(settings.filter);
     Sky::setOrbitClass(settings.orbitClass);
@@ -322,13 +325,15 @@ static int targetCount() {
         case CAT_PLANET:   return 7;                        // Mercury..Neptune
         case CAT_STAR:     return Ephem::starCount();
         case CAT_FAVORITE: return g_favN;
+        case CAT_AIRCRAFT: return Aircraft::count() > 0 ? Aircraft::count() : 1;
         default:           return 1;                        // sat-auto / Sun / Moon
     }
 }
 static const char* targetCatName(uint8_t c) {
     switch (c) { case CAT_SAT_AUTO: return "Satellites"; case CAT_SUN: return "Sun";
                  case CAT_MOON: return "Moon"; case CAT_PLANET: return "Planets";
-                 case CAT_STAR: return "Stars/DSO"; default: return "Favorites"; }
+                 case CAT_STAR: return "Stars/DSO"; case CAT_FAVORITE: return "Favorites";
+                 default: return "Aircraft"; }
 }
 // Point the Sky name filter at the chosen favorite (so the satellite pipeline
 // tracks + counts down to just that sat); restore the user's filter otherwise.
@@ -382,7 +387,7 @@ static void targetStep(int dir) {
 // Set the active target directly (used by the web picker). Clamps the index to
 // the category. Declared in Status.h.
 void setTarget(uint8_t cat, int idx) {
-    g_targetCat = (cat <= CAT_FAVORITE) ? cat : CAT_SAT_AUTO;
+    g_targetCat = (cat <= CAT_AIRCRAFT) ? cat : CAT_SAT_AUTO;
     int n = targetCount();
     g_targetIdx = (n > 0) ? ((idx % n) + n) % n : 0;
     applyTargetFilter();
@@ -402,6 +407,19 @@ void setFavorites(const String& serialized) {
         s_idleSince = 0;
         s_forceRedraw = true;
     }
+}
+
+// Aircraft target: refresh the nearby-planes list on a throttle (online only),
+// then dead-reckon + look-angle the selected plane each tick (cheap).
+static Target aircraftTick(uint32_t ms) {
+    static uint32_t lastFetch = 0;
+    if (Net::isConnected() && (lastFetch == 0 || ms - lastFetch > 10000UL)) {
+        Aircraft::refresh();                       // blocking ~hundreds of ms, every 10 s
+        lastFetch = ms;
+    }
+    int n = Aircraft::count();
+    if (n > 0 && g_targetIdx >= n) g_targetIdx = 0;
+    return Aircraft::update(g_targetIdx, ms);
 }
 
 // One tracking iteration (called continuously while in ST_TRACK).
@@ -463,6 +481,7 @@ static void trackTick() {
             settings.tzManual = false;          // auto-locate re-enables auto tz
             settings.save();
             Sky::setSite(la, lo, al);
+            Aircraft::setSite(la, lo, al);
             g_geoStatus = GEO_OK; g_geoCity = city;
         } else {
             g_geoStatus = GEO_FAIL;
@@ -489,7 +508,10 @@ static void trackTick() {
         // Satellites (auto or a favorite) come from SGP4; the rest from the
         // offline ephemeris.
         bool satMode = (g_targetCat == CAT_SAT_AUTO || g_targetCat == CAT_FAVORITE);
-        Target t = satMode ? Sky::update(now) : ephemTarget(now);
+        bool aircraftMode = (g_targetCat == CAT_AIRCRAFT);
+        Target t = satMode      ? Sky::update(now)
+                 : aircraftMode ? aircraftTick(ms)
+                 :                ephemTarget(now);
 
         g_status.satCount = Sky::count();
         g_status.utc      = now;
@@ -594,6 +616,19 @@ static void trackTick() {
                 const char* tname = (g_targetCat == CAT_FAVORITE && g_targetIdx < g_favN)
                                     ? g_favs[g_targetIdx].name.c_str() : "";
                 UI::drawSearching(now, g_status.satCount, nextPass, targetCatName(g_targetCat), tname);
+            } else if (aircraftMode) {
+                // Aircraft: either none nearby (scanning) or the chosen one is
+                // below the horizon / out of reach.
+                g_status.hasNext = false;
+                strncpy(g_status.name, t.name, sizeof(g_status.name) - 1);
+                g_status.name[sizeof(g_status.name) - 1] = 0;
+                g_status.az = t.az; g_status.el = t.el;
+                if (Aircraft::count() == 0)
+                    UI::drawTargetWait("Aircraft", Net::isConnected() ? "scanning the skies..." : "needs WiFi",
+                                       0.0f, -99.0f, (float)settings.minElevation, now, 3);
+                else
+                    UI::drawTargetWait("Aircraft", t.name, (float)t.az, (float)t.el,
+                                       (float)settings.minElevation, now, 3);
             } else {
                 // A chosen celestial object that's below the horizon or out of the
                 // head's reach: show where it is and why it can't be pointed at.
@@ -602,7 +637,7 @@ static void trackTick() {
                 g_status.name[sizeof(g_status.name) - 1] = 0;
                 g_status.az = t.az; g_status.el = t.el;
                 UI::drawTargetWait(targetCatName(g_targetCat), t.name,
-                                   (float)t.az, (float)t.el, (float)settings.minElevation, now);
+                                   (float)t.az, (float)t.el, (float)settings.minElevation, now, 0);
             }
         }
         // Servo readout reflects the command just issued (aim or park).

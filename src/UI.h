@@ -52,7 +52,7 @@ namespace UI {
     // Shown when a chosen celestial target (Sun/Moon/planet/star) is below the
     // horizon or outside the head's reach: where it is + why, and the controls.
     void drawTargetWait(const char* category, const char* name,
-                        float az, float el, float minEl, time_t utc);
+                        float az, float el, float minEl, time_t utc, int kind = 0);
 
     // Motor-test screen: commanded vs. actual (bus read-back) servo angles.
     void drawTest(float cmdPan, float cmdTilt, float actPan, float actTilt);

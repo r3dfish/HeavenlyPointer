@@ -461,8 +461,9 @@ void drawTracking(const Target& t, float pan, float tilt,
     LovyanGFX& g = hud ? hudG() : *(LovyanGFX*)&M5.Display;
     g.fillScreen(TFT_BLACK);
 
-    // name bar - indigo for celestial targets, else colored by satellite visibility
-    uint16_t bar = (t.kind != 0) ? 0x3810
+    // name bar - teal for aircraft, indigo for celestial, else satellite visibility
+    uint16_t bar = (t.kind == 3) ? 0x0451
+                 : (t.kind != 0) ? 0x3810
                  : t.vis > 0 ? TFT_DARKGREEN : (t.vis == 0 ? TFT_NAVY : TFT_MAROON);
     g.fillRect(0, 0, 320, 28, bar);
     g.setTextColor(TFT_WHITE, bar);
@@ -503,6 +504,15 @@ void drawTracking(const Target& t, float pan, float tilt,
         g.drawString(line, 6, 168);
         g.setTextColor(t.vis > 0 ? TFT_GREENYELLOW : TFT_ORANGE, TFT_BLACK);
         g.drawString(Sky::visText(t.vis), 6, 182);
+    } else if (t.kind == 3) {
+        // aircraft: altitude (ft), ground speed (mph), slant distance (mi) + plane icon
+        row("ALT",  String((int)(t.altKm / 0.0003048)) + " ft",  TFT_WHITE);
+        row("SPD",  String((int)(t.velKms * 3600.0 * KM_TO_MI)) + " mph", TFT_WHITE);
+        row("DIST", String((int)(t.rangeKm * KM_TO_MI)) + " mi",  TFT_WHITE);
+        CelestialIcon::draw(g, CelestialIcon::PLANE, 262, 64, 56);
+        g.setTextDatum(top_center); g.setTextSize(1);
+        g.setTextColor(TFT_DARKGREY, TFT_BLACK);
+        g.drawString("aircraft", 262, 96);
     } else {
         // celestial: distance in miles (bodies only) + a code-drawn icon + label,
         // with time-bound extras for the Sun (rise/set) and Moon (phase).
@@ -595,7 +605,7 @@ void drawTracking(const Target& t, float pan, float tilt,
 }
 
 void drawTargetWait(const char* category, const char* name,
-                    float az, float el, float minEl, time_t utc) {
+                    float az, float el, float minEl, time_t utc, int kind) {
     LovyanGFX& g = hud ? hudG() : *(LovyanGFX*)&M5.Display;
     g.fillScreen(TFT_BLACK);
 
@@ -606,29 +616,30 @@ void drawTargetWait(const char* category, const char* name,
     g.fillTriangle(20, 5, 20, 23, 7, 14, TFT_WHITE);
     g.fillTriangle(300, 5, 300, 23, 313, 14, TFT_WHITE);
 
-    // object icon (phase-accurate for the Moon)
+    // object icon (aircraft, phase-accurate Moon, else celestial by name)
     bool isMoon = !strcmp(name, "Moon");
     bool isSun  = !strcmp(name, "Sun");
     Ephem::MoonPhase mp{};
-    if (isMoon) { mp = Ephem::moonPhase(utc);
-                  CelestialIcon::drawMoonPhase(g, 160, 52, 42, (float)mp.illum, mp.waxing); }
-    else        { CelestialIcon::draw(g, CelestialIcon::classify(name), 160, 52, 42); }
+    if (kind == 3)   CelestialIcon::draw(g, CelestialIcon::PLANE, 160, 52, 42);
+    else if (isMoon) { mp = Ephem::moonPhase(utc);
+                       CelestialIcon::drawMoonPhase(g, 160, 52, 42, (float)mp.illum, mp.waxing); }
+    else             CelestialIcon::draw(g, CelestialIcon::classify(name), 160, 52, 42);
 
     // object name
     g.setTextColor(TFT_CYAN, TFT_BLACK); g.setTextDatum(top_center); g.setTextSize(2);
     g.drawString(name, 160, 80);
 
-    // why it isn't pointable right now
-    const char* why = (el < 0)     ? "below the horizon"
-                    : (el < minEl) ? "too low (below min elevation)"
-                                   : "out of the head's reach";
-    g.setTextColor(TFT_ORANGE, TFT_BLACK); g.setTextSize(1);
-    g.drawString(why, 160, 100);
-
-    // where it is right now
-    char l[44]; sprintf(l, "az %.0f%c   el %.0f%c", az, (char)247, el, (char)247);
-    g.setTextColor(TFT_LIGHTGREY, TFT_BLACK); g.setTextSize(2);
-    g.drawString(l, 160, 114);
+    char l[44];
+    if (el > -90.0f) {                             // we have a position to show
+        const char* why = (el < 0)     ? "below the horizon"
+                        : (el < minEl) ? "too low (below min elevation)"
+                                       : "out of the head's reach";
+        g.setTextColor(TFT_ORANGE, TFT_BLACK); g.setTextSize(1);
+        g.drawString(why, 160, 100);
+        sprintf(l, "az %.0f%c   el %.0f%c", az, (char)247, el, (char)247);
+        g.setTextColor(TFT_LIGHTGREY, TFT_BLACK); g.setTextSize(2);
+        g.drawString(l, 160, 114);
+    }
 
     // time-bound info (most useful precisely when it isn't up): Sun -> today's
     // rise/set; Moon -> rise/set + phase.

@@ -74,6 +74,11 @@ device docs: <https://docs.m5stack.com/en/StackChan>.
 - **One-tap favorites** — **ISS, Tiangong, and Hubble** shortcuts (tracks them when
   they're up, counts down to the **next pass** when they're not), **editable from the
   web UI** so you can curate your own list.
+- **Live aircraft (ADS-B)** — point the head at **planes flying overhead**, pulled from
+  a free online feed ([airplanes.live](https://airplanes.live)). It picks the most
+  overhead aircraft (browse the rest with prev/next), shows its **callsign, altitude,
+  ground speed and distance**, and **dead-reckons** between fetches so the head tracks
+  smoothly. Online-only (needs WiFi).
 - **Sun page** — today's **sunrise / sunset / solar noon** + day length.
 - **Moon page** — the **phase** name and **% illuminated** with a **phase-accurate Moon
   icon**, plus **moonrise / moonset**.

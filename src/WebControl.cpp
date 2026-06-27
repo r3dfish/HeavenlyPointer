@@ -132,7 +132,10 @@ void handleStatus() {
     // ---- active target (drives the picker + lets the page adapt the HUD) ----
     d["tcat"] = g_targetCat;                         // 0 sat / 1 sun / 2 moon / 3 planet / 4 star
     d["tidx"] = g_targetIdx;
-    d["kind"] = (g_targetCat == 0 || g_targetCat == 5) ? 0 : (g_targetCat == 4) ? 2 : 1;  // sat / body / star (favorites are sats)
+    d["kind"] = (g_targetCat == 0 || g_targetCat == 5) ? 0   // sat / favorite
+              : (g_targetCat == 4) ? 2                       // star
+              : (g_targetCat == 6) ? 3                       // aircraft
+              : 1;                                           // sun / moon / planet
     auto hhmm = [&](time_t t) -> String {
         if (t == 0) return String("--:--");
         time_t loc = t + (time_t)settings.tzOffsetMin * 60;

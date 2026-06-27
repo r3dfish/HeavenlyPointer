@@ -46,6 +46,7 @@ small{color:var(--mut)}
       <button class=sec id=tb0 onclick=pick(0,0)>Satellites</button>
       <button class=sec id=tb1 onclick=pick(1,0)>&#9728; Sun</button>
       <button class=sec id=tb2 onclick=pick(2,0)>&#9790; Moon</button>
+      <button class=sec id=tb6 onclick=pick(6,0)>&#9992; Aircraft</button>
     </div>
     <div class=grid style=margin-top:8px>
       <div class=kv><span>Planet</span><select id=psel onchange=pick(3,this.value)></select></div>
@@ -267,6 +268,17 @@ async function refresh(){
       else st = s.tracking ? 'pointing at it' : (s.el<0?'below the horizon':'out of the head’s reach');
       $('vistext').textContent=st;
       $('visdot').style.background=s.tracking?'var(--ok)':'#864';
+    }else if(s.kind===3){
+      // aircraft (ADS-B) - altitude in ft, ground speed in mph, distance in mi
+      $('name').textContent=s.name||'—'; $('name').className='big acc';
+      $('az').textContent=f1(s.az)+'°'; $('el').textContent=f1(s.el)+'°';
+      $('rng').textContent=Math.round(s.rangeKm*KM2MI).toLocaleString()+' mi';
+      $('alt').textContent=Math.round(s.altKm/0.0003048).toLocaleString()+' ft';
+      $('vel').textContent=Math.round(s.velKms*3600*KM2MI)+' mph';
+      $('sub').textContent='—';
+      $('servo').textContent=Math.round(s.pan)+'° / '+Math.round(s.tilt)+'°'+(s.inRange?'':' ⚠');
+      $('vistext').textContent= s.tracking?'tracking aircraft':'scanning the skies…';
+      $('visdot').style.background= s.tracking?'var(--ok)':'#864';
     }else if(s.tracking){
       $('name').textContent=s.name; $('name').className='big acc';
       $('az').textContent=f1(s.az)+'°'; $('el').textContent=f1(s.el)+'°';
@@ -294,10 +306,10 @@ async function refresh(){
     }
     $('sats').textContent=s.satCount;
     // target picker: highlight the active category, sync the dropdowns + note
-    [0,1,2].forEach(c=>{const b=$('tb'+c); if(b) b.style.outline=(s.tcat===c)?'2px solid var(--acc)':'';});
+    [0,1,2,6].forEach(c=>{const b=$('tb'+c); if(b) b.style.outline=(s.tcat===c)?'2px solid var(--acc)':'';});
     if(s.tcat===3 && $('psel').options.length) $('psel').value=s.tidx;
     if(s.tcat===4 && $('ssel').options.length) $('ssel').value=s.tidx;
-    const cats=['Satellites (auto)','Sun','Moon','Planet','Star / deep-sky','Favorite'];
+    const cats=['Satellites (auto)','Sun','Moon','Planet','Star / deep-sky','Favorite','Aircraft'];
     $('tgtnote').textContent='current: '+(cats[s.tcat]||'?')+(s.kind?(' — '+s.name):'');
     const hd=$('headstat');
     if(hd){

@@ -70,6 +70,7 @@ const char* typeName(Type t) {
         case GALAXY:   return "galaxy";
         case NEBULA:   return "nebula";
         case CLUSTER:  return "star cluster";
+        case PLANE:    return "aircraft";
         default:       return "star";
     }
 }
@@ -155,6 +156,13 @@ void draw(LovyanGFX& g, Type t, int cx, int cy, int s) {
             g.fillCircle(cx - k(0.16f),  cy + k(0.18f),  r,        C_WHITE);
             g.fillCircle(cx + k(0.02f),  cy - k(0.24f),  k(0.03f), C_WHITE);
             g.fillCircle(cx - k(0.26f),  cy + k(0.02f),  k(0.03f), C_WHITE);
+            break;
+        }
+        case PLANE: {  // top-down airplane silhouette
+            uint16_t c = 0xD69A;
+            g.fillTriangle(cx - k(0.42f), cy + k(0.10f), cx + k(0.42f), cy + k(0.10f), cx, cy - k(0.20f), c); // wings
+            g.fillRect(cx - k(0.05f), cy - k(0.40f), k(0.10f), k(0.78f), c);                                  // fuselage
+            g.fillTriangle(cx - k(0.16f), cy + k(0.36f), cx + k(0.16f), cy + k(0.36f), cx, cy + k(0.22f), c); // tailplane
             break;
         }
         default: {  // STAR - a filled 5-point star
