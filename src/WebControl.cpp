@@ -11,6 +11,7 @@
 #include "ServoSetup.h"
 #include "Compass.h"
 #include "Net.h"
+#include "Ephem.h"
 #include <M5Unified.h>
 #include <WiFi.h>
 #include <WebServer.h>
@@ -127,6 +128,51 @@ void handleStatus() {
                   ? (long)((now - settings.tleFetchedAt) / 60) : -1;
     d["tleAgeMin"] = ageMin;
 
+    // ---- active target (drives the picker + lets the page adapt the HUD) ----
+    d["tcat"] = g_targetCat;                         // 0 sat / 1 sun / 2 moon / 3 planet / 4 star
+    d["tidx"] = g_targetIdx;
+    d["kind"] = (g_targetCat == 0) ? 0 : (g_targetCat == 4) ? 2 : 1;  // sat / body / star
+    auto hhmm = [&](time_t t) -> String {
+        if (t == 0) return String("--:--");
+        time_t loc = t + (time_t)settings.tzOffsetMin * 60;
+        struct tm tmv; gmtime_r(&loc, &tmv);
+        char b[8]; sprintf(b, "%02d:%02d", tmv.tm_hour, tmv.tm_min); return String(b);
+    };
+    if (now > 0 && g_targetCat == 1) {               // Sun: today's rise / set / noon
+        time_t ri, se, no;
+        if (Ephem::sunTimes(now, settings.lat, settings.lon, ri, se, no)) {
+            d["sunrise"] = hhmm(ri); d["sunset"] = hhmm(se); d["solarNoon"] = hhmm(no);
+        }
+    } else if (now > 0 && g_targetCat == 2) {        // Moon: phase + rise / set
+        Ephem::MoonPhase mp = Ephem::moonPhase(now);
+        d["moonPhase"] = mp.name; d["moonIllum"] = mp.illum;
+        time_t ri, se; Ephem::moonTimes(now, settings.lat, settings.lon, ri, se);
+        d["moonrise"] = hhmm(ri); d["moonset"] = hhmm(se);
+    }
+
+    String out; serializeJson(d, out);
+    sendJson(200, out);
+}
+
+// ---- GET /targets.json : the selectable celestial objects + current elevation -
+void handleTargets() {
+    JsonDocument d;
+    time_t now = Net::nowUtc();
+    double az, el, dk;
+    JsonArray pl = d["planets"].to<JsonArray>();
+    for (int i = 0; i < 7; i++) {                    // Mercury..Neptune
+        Ephem::bodyAzEl((uint8_t)(Ephem::MERCURY + i), now, settings.lat, settings.lon, az, el, dk);
+        JsonObject o = pl.add<JsonObject>();
+        o["name"] = Ephem::bodyName((uint8_t)(Ephem::MERCURY + i)); o["el"] = (int)el;
+    }
+    JsonArray st = d["stars"].to<JsonArray>();
+    for (int i = 0; i < Ephem::starCount(); i++) {
+        Ephem::starAzEl(i, now, settings.lat, settings.lon, az, el);
+        JsonObject o = st.add<JsonObject>();
+        o["name"] = Ephem::starName(i); o["el"] = (int)el;
+    }
+    Ephem::bodyAzEl(Ephem::SUN,  now, settings.lat, settings.lon, az, el, dk); d["sunEl"]  = (int)el;
+    Ephem::bodyAzEl(Ephem::MOON, now, settings.lat, settings.lon, az, el, dk); d["moonEl"] = (int)el;
     String out; serializeJson(d, out);
     sendJson(200, out);
 }
@@ -309,6 +355,7 @@ void handleAction() {
     else if (cmd == "park")     ServoHead::park();
     else if (cmd == "next")     Sky::selectNext();
     else if (cmd == "prev")     Sky::selectPrev();
+    else if (cmd == "settarget") setTarget((uint8_t)server.arg("cat").toInt(), server.arg("idx").toInt());
     else if (cmd == "sleep")    g_sleepNow = true;
     else if (cmd == "wake")     g_sleepNow = false;
     else if (cmd == "test")     { g_testMode = true; g_sleepNow = false; g_lastTestCmdMs = millis(); }
@@ -334,6 +381,7 @@ void begin() {
     server.on("/favicon.svg", HTTP_GET,  handleFavicon);
     server.on("/favicon.ico", HTTP_GET,  handleFavicon);   // serve the SVG here too
     server.on("/status.json", HTTP_GET,  handleStatus);
+    server.on("/targets.json",HTTP_GET,  handleTargets);
     server.on("/config.json", HTTP_GET,  handleConfigJson);
     server.on("/config",      HTTP_POST, handleConfigPost);
     server.on("/action",      HTTP_POST, handleAction);

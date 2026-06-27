@@ -59,3 +59,9 @@ extern bool g_stalled;      // last aim couldn't reach target (jam) -> servos re
 enum GeoStatus : int { GEO_NONE = 0, GEO_OK = 1, GEO_FAIL = 2 };
 extern int    g_geoStatus;
 extern String g_geoCity;
+
+// Active target source (the on-screen + web pickers both drive this).
+//   category: 0=Satellites(auto) 1=Sun 2=Moon 3=Planet 4=Star ;  index within it.
+extern uint8_t g_targetCat;
+extern int     g_targetIdx;
+void setTarget(uint8_t cat, int idx);   // set the active target (clamps the index)

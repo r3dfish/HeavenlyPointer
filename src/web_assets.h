@@ -41,6 +41,20 @@ small{color:var(--mut)}
 <div class=wrap>
 
   <div class=card>
+    <h2>Target</h2>
+    <div class=btns>
+      <button class=sec id=tb0 onclick=pick(0,0)>Satellites</button>
+      <button class=sec id=tb1 onclick=pick(1,0)>&#9728; Sun</button>
+      <button class=sec id=tb2 onclick=pick(2,0)>&#9790; Moon</button>
+    </div>
+    <div class=grid style=margin-top:8px>
+      <div class=kv><span>Planet</span><select id=psel onchange=pick(3,this.value)></select></div>
+      <div class=kv><span>Star / deep-sky</span><select id=ssel onchange=pick(4,this.value)></select></div>
+    </div>
+    <div style=margin-top:6px><small id=tgtnote style=color:var(--mut)>—</small></div>
+  </div>
+
+  <div class=card>
     <h2>Now tracking</h2>
     <div class=big id=name>—</div>
     <div id=vis><span class=dot id=visdot></span><small id=vistext>—</small></div>
@@ -195,6 +209,7 @@ const $=id=>document.getElementById(id);
 const f1=(n,d=1)=>(n==null?'—':Number(n).toFixed(d));
 const KM2MI=0.621371;
 const fmtMi=km=>{const mi=km*KM2MI; return mi>=1e6 ? (mi/1e6).toFixed(2)+' M mi' : Math.round(mi).toLocaleString()+' mi';};
+const fmtMiBig=mi=>{const u=[[1e18,'quintillion'],[1e15,'quadrillion'],[1e12,'trillion'],[1e9,'billion'],[1e6,'million']];for(const[v,n]of u)if(mi>=v)return (mi/v).toFixed(1)+' '+n+' mi';return Math.round(mi).toLocaleString()+' mi';};
 async function refresh(){
   try{
     const s=await (await fetch('/status.json')).json();
@@ -226,6 +241,22 @@ async function refresh(){
       $('name').textContent='⚠ Servo stall'; $('name').className='big';
       $('visdot').style.background='#864'; $('vistext').textContent='servos relaxed — check calibration';
       ['az','el','rng','alt','vel','sub','servo'].forEach(k=>$(k).textContent='—');
+    }else if(s.kind===1||s.kind===2){
+      // celestial target (Sun / Moon / planet / star) - no alt/vel/sub-point
+      $('name').textContent=s.name; $('name').className='big acc';
+      $('az').textContent=f1(s.az)+'°'; $('el').textContent=f1(s.el)+'°';
+      if(s.kind===2){ const ly=s.rangeKm/9.4607e12;
+        $('rng').textContent=(ly>=1e6?(ly/1e6).toFixed(2)+' M ly':(ly>=100?Math.round(ly):ly.toFixed(1))+' ly'); }
+      else $('rng').textContent=fmtMi(s.rangeKm);
+      ['alt','vel','sub'].forEach(k=>$(k).textContent='—');
+      $('servo').textContent=Math.round(s.pan)+'° / '+Math.round(s.tilt)+'°'+(s.inRange?'':' ⚠');
+      let st;
+      if(s.tcat===1 && s.sunrise) st='☀ sunrise '+s.sunrise+' · sunset '+s.sunset+' · noon '+s.solarNoon;
+      else if(s.tcat===2 && s.moonPhase) st='☾ '+s.moonPhase+' '+Math.round(s.moonIllum*100)+'% · rise '+s.moonrise+' set '+s.moonset;
+      else if(s.kind===2) st='★ '+fmtMiBig(s.rangeKm*KM2MI)+' away';
+      else st = s.tracking ? 'pointing at it' : (s.el<0?'below the horizon':'out of the head’s reach');
+      $('vistext').textContent=st;
+      $('visdot').style.background=s.tracking?'var(--ok)':'#864';
     }else if(s.tracking){
       $('name').textContent=s.name; $('name').className='big acc';
       $('az').textContent=f1(s.az)+'°'; $('el').textContent=f1(s.el)+'°';
@@ -252,6 +283,12 @@ async function refresh(){
       $('visdot').style.background= (!s.hasNext && s.nextInReach===false && s.nextName) ? '#864' : '#446';
     }
     $('sats').textContent=s.satCount;
+    // target picker: highlight the active category, sync the dropdowns + note
+    [0,1,2].forEach(c=>{const b=$('tb'+c); if(b) b.style.outline=(s.tcat===c)?'2px solid var(--acc)':'';});
+    if(s.tcat===3 && $('psel').options.length) $('psel').value=s.tidx;
+    if(s.tcat===4 && $('ssel').options.length) $('ssel').value=s.tidx;
+    const cats=['Satellites (auto)','Sun','Moon','Planet','Star / deep-sky'];
+    $('tgtnote').textContent='current: '+(cats[s.tcat]||'?')+(s.kind?(' — '+s.name):'');
     const hd=$('headstat');
     if(hd){
       if(!s.magPresent){ hd.style.color='var(--warn)'; hd.textContent='⚠ no magnetometer detected — use Manual'; }
@@ -306,6 +343,17 @@ async function act(cmd){
   setTimeout(refresh,400);
 }
 async function relocate(){ await act('relocate'); setTimeout(loadCfg,1500); }
-loadCfg(); refresh(); setInterval(refresh,1500);
+async function pick(cat,idx){
+  await fetch('/action',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'cmd=settarget&cat='+cat+'&idx='+idx});
+  setTimeout(refresh,300);
+}
+async function loadTargets(){
+  try{
+    const t=await (await fetch('/targets.json')).json();
+    const opt=a=>a.map((o,i)=>`<option value=${i}>${o.name} (${o.el>=0?'↑':'↓'}${Math.abs(o.el)}°)</option>`).join('');
+    $('psel').innerHTML=opt(t.planets); $('ssel').innerHTML=opt(t.stars);
+  }catch(e){}
+}
+loadCfg(); loadTargets(); refresh(); setInterval(refresh,1500); setInterval(loadTargets,60000);
 </script>
 </body></html>)HTML";

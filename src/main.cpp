@@ -60,8 +60,8 @@ static bool     s_idleRelaxed = false;
 // ephemeris (Sun/Moon/planets/stars). Cycled on-screen: top-centre tap changes
 // category, top-corner taps step next/prev within it.
 enum TargetCat : uint8_t { CAT_SAT_AUTO, CAT_SUN, CAT_MOON, CAT_PLANET, CAT_STAR, CAT_FAVORITE, CAT_COUNT };
-static uint8_t g_targetCat = CAT_SAT_AUTO;
-static int     g_targetIdx = 0;            // index within the category (planet #, star #)
+uint8_t g_targetCat = CAT_SAT_AUTO;        // extern in Status.h - the web picker writes it too
+int     g_targetIdx = 0;                   // index within the category (planet #, star #)
 
 // --------------------------------------------------------------------------
 static uint32_t tleAgeSeconds(time_t now) {
@@ -332,6 +332,16 @@ static void targetStep(int dir) {
     int n = targetCount();
     g_targetIdx = (g_targetIdx + dir + n) % n;
     s_idleSince = 0;
+    s_forceRedraw = true;
+}
+
+// Set the active target directly (used by the web picker). Clamps the index to
+// the category. Declared in Status.h.
+void setTarget(uint8_t cat, int idx) {
+    g_targetCat = (cat < CAT_FAVORITE) ? cat : CAT_SAT_AUTO;
+    int n = targetCount();
+    g_targetIdx = (n > 0) ? ((idx % n) + n) % n : 0;
+    s_idleSince   = 0;
     s_forceRedraw = true;
 }
 
