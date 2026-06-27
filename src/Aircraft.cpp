@@ -18,20 +18,26 @@ constexpr int    MAX_PLANES = 40;
 constexpr double R_EARTH = 6371.0;                 // km
 constexpr double FT2KM   = 0.0003048;
 constexpr double KT2KMS  = 0.514444 / 1000.0;      // knots -> km/s
+constexpr double FPM2KMS = FT2KM / 60.0;           // ft/min -> km/s (vertical rate)
 constexpr double DEG = M_PI / 180.0, R2D = 180.0 / M_PI;
 
 struct Plane {
+    char   hex[8];
     char   flight[10];
     double lat, lon, altKm;   // last reported position
-    double gsKms;             // ground speed (km/s) for dead-reckoning
+    double gsKms;             // ground speed (km/s) - horizontal dead-reckoning
+    double baroKms;           // vertical rate (km/s, +up) - altitude dead-reckoning
     double track;             // heading (deg)
     double el;                // elevation at fetch time (ranking key)
 };
 Plane    g_planes[MAX_PLANES];
 int      g_count = 0;
+char     s_selHex[8] = "";    // ID of the plane we're following (sticky across fetches)
+int      s_selIdx = 0;
 double   s_lat = 0, s_lon = 0, s_altKm = 0;
-int      s_radiusNm = 40;
+int      s_radiusNm = AIRCRAFT_RADIUS_NM;
 uint32_t s_fetchMs = 0;
+int      s_lastCode = 0;      // last fetch result: HTTP status, or <0 sentinel (diagnostics)
 
 double sind(double x) { return sin(x * DEG); }
 double cosd(double x) { return cos(x * DEG); }
@@ -72,52 +78,99 @@ void insertPlane(JsonObject a, double lat, double lon, double altKm, double el) 
     else if (el > g_planes[g_count - 1].el) j = g_count - 1;   // bump the lowest
     else                                    return;
     Plane& p = g_planes[j];
+    const char* hx = a["hex"] | "";
+    strncpy(p.hex, hx, sizeof(p.hex) - 1); p.hex[sizeof(p.hex) - 1] = 0;
     const char* fl = a["flight"] | "";
     strncpy(p.flight, fl, sizeof(p.flight) - 1); p.flight[sizeof(p.flight) - 1] = 0;
     for (int k = (int)strlen(p.flight) - 1; k >= 0 && p.flight[k] == ' '; --k) p.flight[k] = 0;  // rtrim
     if (!p.flight[0]) strncpy(p.flight, "(no id)", sizeof(p.flight) - 1);
     p.lat = lat; p.lon = lon; p.altKm = altKm;
-    p.gsKms = ((double)(a["gs"] | 0.0)) * KT2KMS;
-    p.track = a["track"] | 0.0;
+    p.gsKms   = ((double)(a["gs"] | 0.0)) * KT2KMS;
+    p.baroKms = ((double)(a["baro_rate"] | 0.0)) * FPM2KMS;
+    p.track   = a["track"] | 0.0;
     p.el = el;
     while (j > 0 && g_planes[j].el > g_planes[j - 1].el) {       // bubble up
         Plane tmp = g_planes[j]; g_planes[j] = g_planes[j - 1]; g_planes[j - 1] = tmp; j--;
     }
 }
 
+// Build a Target for plane i, dead-reckoned (position + altitude) to nowMs.
+Target updatePlane(int i, uint32_t nowMs) {
+    Target t;
+    if (i < 0 || i >= g_count) return t;
+    Plane& p = g_planes[i];
+    // Signed delta: a blocking refresh sets s_fetchMs AFTER nowMs was captured, so
+    // nowMs can lag it slightly. Unsigned subtraction would underflow to ~4.3e9 ms
+    // and explode the dead-reckoning - cast to int32 and clamp to [0, one interval].
+    double dt = (double)(int32_t)(nowMs - s_fetchMs) / 1000.0;   // seconds since fetch
+    if (dt < 0)  dt = 0;
+    if (dt > 30) dt = 30;                                        // never extrapolate too far
+    double lat = p.lat, lon = p.lon;
+    double dist = p.gsKms * dt;                                  // km flown since fetch
+    if (dist > 0.001) moveAlong(p.lat, p.lon, dist, p.track, lat, lon);
+    double altKm = p.altKm + p.baroKms * dt;                     // climb / descend over time
+    if (altKm < 0) altKm = 0;
+    double az, el, slant; lookAngle(lat, lon, altKm, az, el, slant);
+    strncpy(t.name, p.flight, sizeof(t.name) - 1); t.name[sizeof(t.name) - 1] = 0;
+    t.az = az; t.el = el; t.rangeKm = slant; t.altKm = altKm; t.velKms = p.gsKms;
+    t.kind = 3;                                                  // aircraft
+    t.valid = ServoHead::reachable((float)az, (float)el);
+    return t;
+}
+
 }  // anonymous namespace
 
 void setSite(double lat, double lon, double altM) { s_lat = lat; s_lon = lon; s_altKm = altM / 1000.0; }
-void setRadius(int nm) { s_radiusNm = nm; }
+void setRadius(int nm) { if (nm < 2) nm = 2; if (nm > 250) nm = 250; s_radiusNm = nm; }
 int  count() { return g_count; }
+int  currentIndex() { return s_selIdx; }
+int  lastCode() { return s_lastCode; }
 const char* nameAt(int i) { return (i >= 0 && i < g_count) ? g_planes[i].flight : "?"; }
 
+// Browse to the next/prev plane (by elevation order) - sticks to that one.
+void selectStep(int dir) {
+    if (g_count <= 0) return;
+    s_selIdx = (((s_selIdx + dir) % g_count) + g_count) % g_count;
+    strncpy(s_selHex, g_planes[s_selIdx].hex, sizeof(s_selHex));
+}
+
+Target current(uint32_t nowMs) { return updatePlane(s_selIdx, nowMs); }
+
 int refresh() {
-    if (WiFi.status() != WL_CONNECTED) return -1;
+    if (WiFi.status() != WL_CONNECTED) { s_lastCode = -100; return -1; }
     char url[96];
     snprintf(url, sizeof(url), "https://api.airplanes.live/v2/point/%.4f/%.4f/%d",
              s_lat, s_lon, s_radiusNm);
     WiFiClientSecure client; client.setInsecure();
     HTTPClient http; http.setTimeout(8000);
-    if (!http.begin(client, url)) return -1;
+    if (!http.begin(client, url)) { s_lastCode = -101; return -1; }
     http.setUserAgent("HeavenlyPointer/1.0");   // airplanes.live 403s default/empty UAs
     int code = http.GET();
+    s_lastCode = code;
     if (code != HTTP_CODE_OK) { http.end(); return -1; }
+
+    // Read the COMPLETE body before parsing. Deserializing straight off the TLS
+    // stream intermittently failed mid-read (IncompleteInput) when records
+    // arrived slowly; with ~140KB free heap a 20-40KB buffer is cheap + reliable.
+    String payload = http.getString();
+    http.end();
+    if (payload.length() == 0) { s_lastCode = -201; return -1; }
 
     // Filter to just the fields we use so the parsed document stays small even
     // when a busy area returns 100+ aircraft.
     JsonDocument filter;
-    filter["ac"][0]["flight"]   = true;
-    filter["ac"][0]["lat"]      = true;
-    filter["ac"][0]["lon"]      = true;
-    filter["ac"][0]["alt_baro"] = true;
-    filter["ac"][0]["gs"]       = true;
-    filter["ac"][0]["track"]    = true;
+    filter["ac"][0]["hex"]       = true;
+    filter["ac"][0]["flight"]    = true;
+    filter["ac"][0]["lat"]       = true;
+    filter["ac"][0]["lon"]       = true;
+    filter["ac"][0]["alt_baro"]  = true;
+    filter["ac"][0]["gs"]        = true;
+    filter["ac"][0]["track"]     = true;
+    filter["ac"][0]["baro_rate"] = true;
     JsonDocument doc;
-    DeserializationError err = deserializeJson(doc, http.getStream(),
+    DeserializationError err = deserializeJson(doc, payload,
                                                DeserializationOption::Filter(filter));
-    http.end();
-    if (err) return -1;
+    if (err) { s_lastCode = -200 - (int)err.code(); return -1; }   // -204=NoMem -202=Incomplete -203=Invalid
 
     g_count = 0;
     for (JsonObject a : doc["ac"].as<JsonArray>()) {
@@ -129,24 +182,18 @@ int refresh() {
         insertPlane(a, lat, lon, altKm, el);
     }
     s_fetchMs = millis();
-    return g_count;
-}
 
-Target update(int i, uint32_t nowMs) {
-    Target t;
-    if (i < 0 || i >= g_count) return t;
-    Plane& p = g_planes[i];
-    double dt = (double)(nowMs - s_fetchMs) / 1000.0;             // seconds since fetch
-    if (dt < 0) dt = 0;
-    double lat = p.lat, lon = p.lon;
-    double dist = p.gsKms * dt;                                    // km flown since fetch
-    if (dist > 0.001) moveAlong(p.lat, p.lon, dist, p.track, lat, lon);
-    double az, el, slant; lookAngle(lat, lon, p.altKm, az, el, slant);
-    strncpy(t.name, p.flight, sizeof(t.name) - 1); t.name[sizeof(t.name) - 1] = 0;
-    t.az = az; t.el = el; t.rangeKm = slant; t.altKm = p.altKm; t.velKms = p.gsKms;
-    t.kind = 3;                                                    // aircraft
-    t.valid = ServoHead::reachable((float)az, (float)el);
-    return t;
+    // Keep following the same aircraft across fetches (so the head + HUD don't
+    // jump to a different plane when the ranking shuffles). If it's gone, fall
+    // back to the most-overhead one.
+    s_selIdx = 0;
+    if (s_selHex[0]) {
+        for (int i = 0; i < g_count; ++i)
+            if (!strcmp(g_planes[i].hex, s_selHex)) { s_selIdx = i; break; }
+    }
+    if (g_count > 0) strncpy(s_selHex, g_planes[s_selIdx].hex, sizeof(s_selHex));
+    else             s_selHex[0] = 0;
+    return g_count;
 }
 
 }  // namespace Aircraft

@@ -43,6 +43,7 @@ struct Settings {
     String   filter;               // optional satellite name substring filter ("" = all)
     uint8_t  orbitClass = ORBIT_LEO;  // which orbit classes to track (see OrbitClass)
     String   favorites;            // one-tap favorites "Name|MATCH;Name|MATCH;..." ("" = built-in)
+    int      aircraftRadius = AIRCRAFT_RADIUS_NM;  // ADS-B search radius (nm); smaller in dense areas
     bool     ledBars = true;          // RGB bars: green=tracking, red=waiting
 
     // --- Sleep / quiet hours (all times are LOCAL minutes since midnight) ---

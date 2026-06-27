@@ -12,6 +12,7 @@
 #include "Compass.h"
 #include "Net.h"
 #include "Ephem.h"
+#include "Aircraft.h"
 #include <M5Unified.h>
 #include <WiFi.h>
 #include <WebServer.h>
@@ -136,6 +137,10 @@ void handleStatus() {
               : (g_targetCat == 4) ? 2                       // star
               : (g_targetCat == 6) ? 3                       // aircraft
               : 1;                                           // sun / moon / planet
+    if (g_targetCat == 6) {                          // aircraft: how many in range + fetch health
+        d["acCount"] = Aircraft::count();
+        d["acFetch"] = Aircraft::lastCode();         // 200 ok; <0 connect; -200 parse; other = HTTP
+    }
     auto hhmm = [&](time_t t) -> String {
         if (t == 0) return String("--:--");
         time_t loc = t + (time_t)settings.tzOffsetMin * 60;
@@ -202,6 +207,7 @@ void handleConfigJson() {
     d["maxElevation"] = settings.maxElevation;
     d["panLimit"]     = settings.panLimit;
     d["orbitClass"]   = settings.orbitClass;
+    d["aircraftRadius"]= settings.aircraftRadius;
     d["ledBars"]      = settings.ledBars;
     d["sleepSchedule"]= settings.sleepSchedule;
     d["sleepStart"]   = minToHHMM(settings.sleepStartMin);
@@ -276,6 +282,13 @@ void handleConfigPost() {
         if (oc > 2) oc = 2;
         settings.orbitClass = (uint8_t)oc;
         Sky::setOrbitClass(settings.orbitClass);
+    }
+    if (server.hasArg("acrad")) {
+        int r = server.arg("acrad").toInt();
+        if (r < 2)   r = 2;
+        if (r > 250) r = 250;
+        settings.aircraftRadius = r;
+        Aircraft::setRadius(r);
     }
     if (server.hasArg("leds")) {
         String s = server.arg("leds");
@@ -376,8 +389,8 @@ void handleAction() {
     if      (cmd == "refetch")  g_tleRefetchNeeded = true;
     else if (cmd == "relocate") g_relocateNeeded   = true;
     else if (cmd == "park")     ServoHead::park();
-    else if (cmd == "next")     Sky::selectNext();
-    else if (cmd == "prev")     Sky::selectPrev();
+    else if (cmd == "next")     { g_targetCat == 6 ? Aircraft::selectStep(+1) : Sky::selectNext(); }
+    else if (cmd == "prev")     { g_targetCat == 6 ? Aircraft::selectStep(-1) : Sky::selectPrev(); }
     else if (cmd == "settarget") setTarget((uint8_t)server.arg("cat").toInt(), server.arg("idx").toInt());
     else if (cmd == "sleep")    g_sleepNow = true;
     else if (cmd == "wake")     g_sleepNow = false;

@@ -377,6 +377,12 @@ static void targetCycleCategory() {
 // Top-corner tap: step within the current category.
 static void targetStep(int dir) {
     if (g_targetCat == CAT_SAT_AUTO) { dir > 0 ? Sky::selectNext() : Sky::selectPrev(); return; }
+    if (g_targetCat == CAT_AIRCRAFT) {                     // sticky selection lives in Aircraft
+        Aircraft::selectStep(dir);
+        g_targetIdx = Aircraft::currentIndex();
+        s_idleSince = 0; s_forceRedraw = true;
+        return;
+    }
     int n = targetCount();
     g_targetIdx = (g_targetIdx + dir + n) % n;
     applyTargetFilter();                                   // favorites: re-point the filter
@@ -414,12 +420,16 @@ void setFavorites(const String& serialized) {
 static Target aircraftTick(uint32_t ms) {
     static uint32_t lastFetch = 0;
     if (Net::isConnected() && (lastFetch == 0 || ms - lastFetch > 10000UL)) {
-        Aircraft::refresh();                       // blocking ~hundreds of ms, every 10 s
+        // The refresh blocks ~hundreds of ms. Mark it with a quick red LED flash
+        // rather than a visible head/screen disruption - tracking stays on the
+        // SAME plane across fetches (sticky), so the HUD + head don't jump.
+        M5StackChan.showRgbColor(90, 0, 0);
+        Aircraft::refresh();
         lastFetch = ms;
+        s_lastLed = -1;                            // RGB-bar logic restores green/red next tick
     }
-    int n = Aircraft::count();
-    if (n > 0 && g_targetIdx >= n) g_targetIdx = 0;
-    return Aircraft::update(g_targetIdx, ms);
+    g_targetIdx = Aircraft::currentIndex();        // keep the web picker's index in sync
+    return Aircraft::current(ms);
 }
 
 // One tracking iteration (called continuously while in ST_TRACK).
@@ -623,6 +633,9 @@ static void trackTick() {
                 strncpy(g_status.name, t.name, sizeof(g_status.name) - 1);
                 g_status.name[sizeof(g_status.name) - 1] = 0;
                 g_status.az = t.az; g_status.el = t.el;
+                // Refresh telemetry even while waiting (out of reach) so the HUD's
+                // altitude/speed/distance stay live instead of showing stale values.
+                g_status.rangeKm = t.rangeKm; g_status.altKm = t.altKm; g_status.velKms = t.velKms;
                 if (Aircraft::count() == 0)
                     UI::drawTargetWait("Aircraft", Net::isConnected() ? "scanning the skies..." : "needs WiFi",
                                        0.0f, -99.0f, (float)settings.minElevation, now, 3);
@@ -720,6 +733,7 @@ void setup() {
 
     settings.load();
     loadFavorites();                       // parse the one-tap favorites list
+    Aircraft::setRadius(settings.aircraftRadius);
     ServoHead::begin();                    // parks the head
     Compass::begin();                      // magnetometer (loads stored offsets)
     applyForwardBearing();                 // forward bearing from manual/auto heading (cached declination)

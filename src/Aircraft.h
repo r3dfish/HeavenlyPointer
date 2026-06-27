@@ -19,11 +19,16 @@ namespace Aircraft {
 
     // Fetch the nearby aircraft (blocking HTTP, ~hundreds of ms). Returns the
     // count kept (highest-elevation first), or -1 on failure. Call throttled.
+    // Preserves the plane we're following across fetches (sticky), so the head
+    // and HUD don't jump when the ranking shuffles.
     int  refresh();
     int  count();
+    int  currentIndex();                    // index of the plane we're following
+    int  lastCode();                        // last fetch result (HTTP status / <0 sentinel)
     const char* nameAt(int i);              // callsign of plane i (for the web list)
 
-    // Look-angle Target for plane i, dead-reckoned to nowMs (millis()). Fills
-    // az/el + altitude/speed/slant range; valid = the head can point at it now.
-    Target update(int i, uint32_t nowMs);
+    // Look-angle Target for the currently-followed plane, dead-reckoned to nowMs
+    // (millis()) in both position AND altitude. valid = head can point at it now.
+    Target current(uint32_t nowMs);
+    void   selectStep(int dir);             // browse to the next(+1)/prev(-1) plane
 }

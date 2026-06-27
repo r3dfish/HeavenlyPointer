@@ -110,6 +110,17 @@ small{color:var(--mut)}
       <option value=0>All orbits</option>
     </select>
 
+    <label>Aircraft (ADS-B) search radius — nautical miles</label>
+    <div class=row>
+      <div><input id=acrad type=number min=2 max=250 step=1 style="width:auto"></div>
+      <div><small>Live planes only; needs WiFi.</small></div>
+    </div>
+    <small>Tradeoff with how busy your sky is: a big radius covers more sky but
+    returns more planes, and a dense area (near a major airport) can return too
+    much data for the device to load — leaving Aircraft stuck on "scanning."
+    Near a busy metro use ~10–15 nm; out in a rural area you can go 40–80 nm to
+    find the few planes around. Default 12 nm.</small>
+
     <label>Reach limits — only tracks satellites the head can point at</label>
     <div class=row>
       <div><label>Min elev °</label><input id=minel type=number min=0 max=85 step=1></div>
@@ -277,7 +288,14 @@ async function refresh(){
       $('vel').textContent=Math.round(s.velKms*3600*KM2MI)+' mph';
       $('sub').textContent='—';
       $('servo').textContent=Math.round(s.pan)+'° / '+Math.round(s.tilt)+'°'+(s.inRange?'':' ⚠');
-      $('vistext').textContent= s.tracking?'tracking aircraft':'scanning the skies…';
+      const n=s.acCount||0, fc=s.acFetch||0;
+      let am;
+      if(s.tracking)       am='tracking aircraft · '+n+' in range';
+      else if(fc===-100)   am='needs WiFi';
+      else if(fc<0||fc>=400) am='feed unavailable — try a smaller radius';
+      else if(n>0)         am=n+' nearby — none in reach';
+      else                 am='no aircraft overhead right now';
+      $('vistext').textContent=am;
       $('visdot').style.background= s.tracking?'var(--ok)':'#864';
     }else if(s.tracking){
       $('name').textContent=s.name; $('name').className='big acc';
@@ -344,6 +362,7 @@ async function loadCfg(){
   if(!c.magPresent){ $('hsrc').querySelector('option[value="1"]').textContent='Auto (no magnetometer)'; }
   hsrcChange(); declChange();
   $('tzoff').value=c.tzOffsetHours; $('orbit').value=c.orbitClass; $('leds').checked=c.ledBars;
+  $('acrad').value=c.aircraftRadius;
   $('sleepsched').checked=c.sleepSchedule; $('sleepstart').value=c.sleepStart; $('sleepend').value=c.sleepEnd;
   if(c.hasLocation){ $('lat').value=c.lat; $('lon').value=c.lon; }
   $('ver').textContent=c.version||'';
@@ -386,6 +405,7 @@ function declChange(){ $('decl').disabled=$('declauto').checked; }
 async function saveCfg(){
   const b=new URLSearchParams();
   ['group','filter','minel','maxel','panlim','facing','lat','lon','tzoff','orbit','sleepstart','sleepend','hsrc','mhead','hoff','decl'].forEach(k=>b.append(k,$(k).value));
+  b.append('acrad', $('acrad').value);
   b.append('leds', $('leds').checked?'1':'0');
   b.append('sleepsched', $('sleepsched').checked?'1':'0');
   b.append('declauto', $('declauto').checked?'1':'0');

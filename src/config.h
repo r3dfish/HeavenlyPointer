@@ -115,6 +115,12 @@ constexpr double KM_PER_LY = 9.4607304725808e12;
 // Refresh the TLE catalog when it is older than this many hours.
 constexpr uint32_t TLE_MAX_AGE_HOURS = 12;
 
+// ADS-B aircraft search radius (nautical miles). Kept small so the JSON stays
+// parseable on the ESP32 even over a busy metro - 40nm near a major airport
+// returns ~100KB (too big); ~12nm is ~25KB and still covers the overhead sky
+// (planes above ~25 deg elevation).
+#define AIRCRAFT_RADIUS_NM 12
+
 // NTP servers for UTC time (SGP4 needs accurate UTC).
 #define NTP_SERVER_1 "pool.ntp.org"
 #define NTP_SERVER_2 "time.google.com"

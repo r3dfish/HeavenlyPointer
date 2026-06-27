@@ -34,6 +34,7 @@ void Settings::load() {
     panLimit     = p.getDouble("panlim", 120.0);
     filter       = p.getString("filter", "");
     favorites    = p.getString("favs", "");
+    aircraftRadius = p.getInt("acrad", AIRCRAFT_RADIUS_NM);
     orbitClass   = p.getUChar("orbit", ORBIT_LEO);
     ledBars      = p.getBool("leds", true);
     sleepSchedule = p.getBool("slsch", false);
@@ -68,6 +69,7 @@ void Settings::save() {
     p.putDouble("panlim", panLimit);
     p.putString("filter", filter);
     p.putString("favs", favorites);
+    p.putInt("acrad", aircraftRadius);
     p.putUChar("orbit", orbitClass);
     p.putBool("leds", ledBars);
     p.putBool("slsch", sleepSchedule);
