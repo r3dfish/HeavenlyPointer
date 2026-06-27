@@ -572,10 +572,9 @@ void drawTracking(const Target& t, float pan, float tilt,
         g.drawString(dt, 160, 222);
     }
 
-    // right column: sat count, then the IP address in the bottom-right corner
+    // right column: sat count (satellites only), then the IP address
     g.setTextDatum(top_right);
-    sprintf(line, "sats:%d", satCount);
-    g.drawString(line, 314, 204);
+    if (t.kind == 0) { sprintf(line, "sats:%d", satCount); g.drawString(line, 314, 204); }
     String ip = WiFi.localIP().toString();
     if (ip == "0.0.0.0") ip = "offline";
     g.setTextColor(TFT_GREENYELLOW, 0x10A2);
@@ -616,10 +615,26 @@ void drawTargetWait(const char* category, const char* name,
     // where it is right now
     char l[40]; sprintf(l, "az %.0f%c   el %.0f%c", az, (char)247, el, (char)247);
     g.setTextColor(TFT_LIGHTGREY, TFT_BLACK); g.setTextSize(2);
-    g.drawString(l, 160, 114);
+    g.drawString(l, 160, 110);
 
-    g.setTextColor(TFT_DARKGREY, TFT_BLACK); g.setTextSize(1);
-    g.drawString("corners: prev/next    centre: category", 160, 148);
+    // time-bound info even when it isn't pointable: Sun -> today's rise/set
+    // (most useful while it's down), Moon -> current phase.
+    g.setTextSize(1); g.setTextDatum(top_center);
+    if (!strcmp(name, "Sun")) {
+        time_t ri, se, no; char a[8], c[8];
+        if (Ephem::sunTimes(utc, settings.lat, settings.lon, ri, se, no)) {
+            fmtHHMM(ri, a); fmtHHMM(se, c);
+            char buf[40]; sprintf(buf, "sunrise %s    sunset %s", a, c);
+            g.setTextColor(TFT_CYAN, TFT_BLACK); g.drawString(buf, 160, 138);
+        }
+    } else if (!strcmp(name, "Moon")) {
+        Ephem::MoonPhase mp = Ephem::moonPhase(utc);
+        char buf[40]; sprintf(buf, "%s - %d%% lit", mp.name, (int)(mp.illum * 100 + 0.5));
+        g.setTextColor(TFT_CYAN, TFT_BLACK); g.drawString(buf, 160, 138);
+    }
+
+    g.setTextColor(TFT_DARKGREY, TFT_BLACK); g.setTextSize(1); g.setTextDatum(top_center);
+    g.drawString("corners: prev/next    centre: category", 160, 162);
 
     // footer: clock (left) + date (centre) + battery (above date)
     g.fillRect(0, 198, 320, 42, 0x10A2);
@@ -629,6 +644,9 @@ void drawTargetWait(const char* category, const char* name,
     drawBatteryCentered(g, 208, 0x10A2);
     if (utc > 0) { char dt[12]; fmtDate(utc, dt); g.setTextDatum(top_center);
                    g.setTextColor(TFT_WHITE, 0x10A2); g.drawString(dt, 160, 222); }
+    String ip = WiFi.localIP().toString(); if (ip == "0.0.0.0") ip = "offline";
+    g.setTextDatum(top_right); g.setTextColor(TFT_GREENYELLOW, 0x10A2);
+    g.drawString(ip, 314, 222);
     hudFlush();
 }
 
