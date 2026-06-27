@@ -48,6 +48,7 @@ small{color:var(--mut)}
       <button class=sec id=tb2 onclick=pick(2,0)>&#9790; Moon</button>
       <button class=sec id=tb6 onclick=pick(6,0)>&#9992; Aircraft</button>
       <button class=sec id=tb7 onclick=pick(7,0)>&#128752; Starlink train</button>
+      <button class=sec id=tb8 onclick=pick(8,0)>&#127888; Balloons</button>
     </div>
     <div id=slinfo style="margin-top:6px;display:none"><small style=color:var(--mut)></small>
       <button class=sec id=slref onclick="act('slfetch')" style="width:auto;padding:2px 8px;margin-left:6px">&#8635; refresh train</button>
@@ -301,6 +302,23 @@ async function refresh(){
       else                 am='no aircraft overhead right now';
       $('vistext').textContent=am;
       $('visdot').style.background= s.tracking?'var(--ok)':'#864';
+    }else if(s.kind===4){
+      // high-altitude balloon (APRS-IS)
+      $('name').textContent=s.name||'—'; $('name').className='big acc';
+      $('az').textContent=f1(s.az)+'°'; $('el').textContent=f1(s.el)+'°';
+      $('rng').textContent=Math.round(s.rangeKm*KM2MI).toLocaleString()+' mi';
+      $('alt').textContent=(s.altKm>=1?(s.altKm).toFixed(1)+' km':'—');
+      $('vel').textContent=Math.round(s.velKms*3600*KM2MI)+' mph';
+      $('sub').textContent='—';
+      $('servo').textContent=Math.round(s.pan)+'° / '+Math.round(s.tilt)+'°'+(s.inRange?'':' ⚠');
+      const bn=s.blCount||0;
+      let bm;
+      if(s.tracking)        bm='tracking balloon · '+bn+' heard';
+      else if(!s.blRx)      bm='connecting to APRS-IS…';
+      else if(bn>0)         bm=bn+' heard — none in reach';
+      else                  bm='listening on APRS-IS…';
+      $('vistext').textContent=bm;
+      $('visdot').style.background= s.tracking?'var(--ok)':'#864';
     }else if(s.tracking){
       $('name').textContent=s.name; $('name').className='big acc';
       $('az').textContent=f1(s.az)+'°'; $('el').textContent=f1(s.el)+'°';
@@ -328,10 +346,10 @@ async function refresh(){
     }
     $('sats').textContent=s.satCount;
     // target picker: highlight the active category, sync the dropdowns + note
-    [0,1,2,6,7].forEach(c=>{const b=$('tb'+c); if(b) b.style.outline=(s.tcat===c)?'2px solid var(--acc)':'';});
+    [0,1,2,6,7,8].forEach(c=>{const b=$('tb'+c); if(b) b.style.outline=(s.tcat===c)?'2px solid var(--acc)':'';});
     if(s.tcat===3 && $('psel').options.length) $('psel').value=s.tidx;
     if(s.tcat===4 && $('ssel').options.length) $('ssel').value=s.tidx;
-    const cats=['Satellites (auto)','Sun','Moon','Planet','Star / deep-sky','Favorite','Aircraft','Starlink train'];
+    const cats=['Satellites (auto)','Sun','Moon','Planet','Star / deep-sky','Favorite','Aircraft','Starlink train','Balloons'];
     $('tgtnote').textContent='current: '+(cats[s.tcat]||'?')+(s.kind?(' — '+s.name):'');
     // Starlink train info line (only on that category)
     const sli=$('slinfo');

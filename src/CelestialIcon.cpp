@@ -71,6 +71,7 @@ const char* typeName(Type t) {
         case NEBULA:   return "nebula";
         case CLUSTER:  return "star cluster";
         case PLANE:    return "aircraft";
+        case BALLOON:  return "balloon";
         default:       return "star";
     }
 }
@@ -163,6 +164,15 @@ void draw(LovyanGFX& g, Type t, int cx, int cy, int s) {
             g.fillTriangle(cx - k(0.42f), cy + k(0.10f), cx + k(0.42f), cy + k(0.10f), cx, cy - k(0.20f), c); // wings
             g.fillRect(cx - k(0.05f), cy - k(0.40f), k(0.10f), k(0.78f), c);                                  // fuselage
             g.fillTriangle(cx - k(0.16f), cy + k(0.36f), cx + k(0.16f), cy + k(0.36f), cx, cy + k(0.22f), c); // tailplane
+            break;
+        }
+        case BALLOON: {  // balloon envelope + payload string
+            uint16_t env = 0xFD2C, pay = 0xCE59;
+            g.fillCircle(cx, cy - k(0.12f), k(0.30f), env);                  // envelope
+            g.fillTriangle(cx - k(0.10f), cy + k(0.14f), cx + k(0.10f), cy + k(0.14f), cx, cy + k(0.20f), env); // neck
+            g.drawLine(cx, cy + k(0.20f), cx, cy + k(0.34f), 0x8410);        // string
+            g.fillRect(cx - k(0.06f), cy + k(0.34f), k(0.12f), k(0.10f), pay); // payload box
+            g.drawCircle(cx, cy - k(0.12f), k(0.30f), 0x8410);
             break;
         }
         default: {  // STAR - a filled 5-point star

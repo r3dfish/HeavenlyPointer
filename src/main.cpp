@@ -29,6 +29,7 @@
 #include "Ephem.h"
 #include "Aircraft.h"
 #include "Starlink.h"
+#include "Balloon.h"
 
 enum State { ST_PROVISION, ST_CONNECT, ST_FETCH, ST_CALIBRATE, ST_TRACK, ST_SLEEP };
 static State state;
@@ -62,7 +63,7 @@ static bool     s_idleRelaxed = false;
 // next-pass countdown). The rest point at one chosen object via the offline
 // ephemeris (Sun/Moon/planets/stars). Cycled on-screen: top-center tap changes
 // category, top-corner taps step next/prev within it.
-enum TargetCat : uint8_t { CAT_SAT_AUTO, CAT_SUN, CAT_MOON, CAT_PLANET, CAT_STAR, CAT_FAVORITE, CAT_AIRCRAFT, CAT_STARLINK, CAT_COUNT };
+enum TargetCat : uint8_t { CAT_SAT_AUTO, CAT_SUN, CAT_MOON, CAT_PLANET, CAT_STAR, CAT_FAVORITE, CAT_AIRCRAFT, CAT_STARLINK, CAT_BALLOON, CAT_COUNT };
 uint8_t g_targetCat = CAT_SAT_AUTO;        // extern in Status.h - the web picker writes it too
 int     g_targetIdx = 0;                   // index within the category (planet #, star #)
 
@@ -215,6 +216,7 @@ static void doFetch() {
     Sky::setSite(settings.lat, settings.lon, settings.altM);
     Aircraft::setSite(settings.lat, settings.lon, settings.altM);
     Starlink::setSite(settings.lat, settings.lon, settings.altM);
+    Balloon::setSite(settings.lat, settings.lon, settings.altM);
     Sky::setMinElevation(settings.minElevation);
     Starlink::setMinElevation(settings.minElevation);
     Sky::setFilter(settings.filter);
@@ -259,6 +261,7 @@ static bool doFetchOffline() {
     Sky::setSite(settings.lat, settings.lon, settings.altM);
     Aircraft::setSite(settings.lat, settings.lon, settings.altM);
     Starlink::setSite(settings.lat, settings.lon, settings.altM);
+    Balloon::setSite(settings.lat, settings.lon, settings.altM);
     Sky::setMinElevation(settings.minElevation);
     Starlink::setMinElevation(settings.minElevation);
     Sky::setFilter(settings.filter);
@@ -332,7 +335,8 @@ static int targetCount() {
         case CAT_STAR:     return Ephem::starCount();
         case CAT_FAVORITE: return g_favN;
         case CAT_AIRCRAFT: return Aircraft::count() > 0 ? Aircraft::count() : 1;
-        default:           return 1;                        // sat-auto / Sun / Moon
+        case CAT_BALLOON:  return Balloon::count()  > 0 ? Balloon::count()  : 1;
+        default:           return 1;                        // sat-auto / Sun / Moon / Starlink
     }
 }
 static const char* targetCatName(uint8_t c) {
@@ -340,6 +344,7 @@ static const char* targetCatName(uint8_t c) {
                  case CAT_MOON: return "Moon"; case CAT_PLANET: return "Planets";
                  case CAT_STAR: return "Stars/DSO"; case CAT_FAVORITE: return "Favorites";
                  case CAT_AIRCRAFT: return "Aircraft"; case CAT_STARLINK: return "Starlink train";
+                 case CAT_BALLOON: return "Balloons";
                  default: return "Satellites"; }
 }
 // Make sure the Starlink train is ready when the user switches to it: load the
@@ -395,6 +400,7 @@ static void targetCycleCategory() {
     g_targetIdx = targetBestIndex();
     if (g_targetCat == CAT_AIRCRAFT) Aircraft::autoSelect();   // fresh entry: auto best-reachable
     if (g_targetCat == CAT_STARLINK) ensureStarlink();         // load/refresh the train
+    if (g_targetCat == CAT_BALLOON)  { Balloon::begin(); Balloon::autoSelect(); }   // open APRS-IS
     applyTargetFilter();
     s_idleSince = 0;                                        // re-home for the new target
     s_forceRedraw = true;
@@ -408,6 +414,12 @@ static void targetStep(int dir) {
         s_idleSince = 0; s_forceRedraw = true;
         return;
     }
+    if (g_targetCat == CAT_BALLOON) {
+        Balloon::selectStep(dir);
+        g_targetIdx = Balloon::currentIndex();
+        s_idleSince = 0; s_forceRedraw = true;
+        return;
+    }
     int n = targetCount();
     g_targetIdx = (g_targetIdx + dir + n) % n;
     applyTargetFilter();                                   // favorites: re-point the filter
@@ -418,11 +430,12 @@ static void targetStep(int dir) {
 // Set the active target directly (used by the web picker). Clamps the index to
 // the category. Declared in Status.h.
 void setTarget(uint8_t cat, int idx) {
-    g_targetCat = (cat <= CAT_STARLINK) ? cat : CAT_SAT_AUTO;
+    g_targetCat = (cat <= CAT_BALLOON) ? cat : CAT_SAT_AUTO;
     int n = targetCount();
     g_targetIdx = (n > 0) ? ((idx % n) + n) % n : 0;
     if (g_targetCat == CAT_AIRCRAFT) Aircraft::autoSelect();   // web picked Aircraft: auto best-reachable
     if (g_targetCat == CAT_STARLINK) ensureStarlink();         // web picked Starlink: load/refresh train
+    if (g_targetCat == CAT_BALLOON)  { Balloon::begin(); Balloon::autoSelect(); }
     applyTargetFilter();
     s_idleSince   = 0;
     s_forceRedraw = true;
@@ -459,6 +472,15 @@ static Target aircraftTick(uint32_t ms) {
     }
     Target t = Aircraft::current(ms);              // may live-reselect to a pointable plane
     g_targetIdx = Aircraft::currentIndex();        // keep the web picker's index in sync
+    return t;
+}
+
+// Balloons come from a persistent APRS-IS listener (pumped in loop()), so there's
+// no fetch here - just pick the followed balloon and sync the picker index.
+static Target balloonTick(uint32_t ms) {
+    Balloon::begin();                              // idempotent: ensure the link is up
+    Target t = Balloon::current(ms);
+    g_targetIdx = Balloon::currentIndex();
     return t;
 }
 
@@ -523,6 +545,7 @@ static void trackTick() {
             Sky::setSite(la, lo, al);
             Aircraft::setSite(la, lo, al);
             Starlink::setSite(la, lo, al);
+            Balloon::setSite(la, lo, al);
             g_geoStatus = GEO_OK; g_geoCity = city;
         } else {
             g_geoStatus = GEO_FAIL;
@@ -563,9 +586,11 @@ static void trackTick() {
         bool satMode = (g_targetCat == CAT_SAT_AUTO || g_targetCat == CAT_FAVORITE);
         bool aircraftMode = (g_targetCat == CAT_AIRCRAFT);
         bool starlinkMode = (g_targetCat == CAT_STARLINK);
+        bool balloonMode  = (g_targetCat == CAT_BALLOON);
         Target t = satMode      ? Sky::update(now)
                  : aircraftMode ? aircraftTick(ms)
                  : starlinkMode ? Starlink::update(now)
+                 : balloonMode  ? balloonTick(ms)
                  :                ephemTarget(now);
 
         g_status.satCount = starlinkMode ? Starlink::trainSize() : Sky::count();
@@ -687,6 +712,22 @@ static void trackTick() {
                 else
                     UI::drawTargetWait("Aircraft", t.name, (float)t.az, (float)t.el,
                                        (float)settings.minElevation, now, 3);
+            } else if (balloonMode) {
+                // Balloons: none heard yet (still listening on APRS-IS) or the
+                // chosen one is below the horizon / out of reach.
+                g_status.hasNext = false;
+                strncpy(g_status.name, t.name, sizeof(g_status.name) - 1);
+                g_status.name[sizeof(g_status.name) - 1] = 0;
+                g_status.az = t.az; g_status.el = t.el;
+                g_status.rangeKm = t.rangeKm; g_status.altKm = t.altKm; g_status.velKms = t.velKms;
+                if (Balloon::count() == 0)
+                    UI::drawTargetWait("Balloons",
+                                       !Net::isConnected() ? "needs WiFi"
+                                       : Balloon::listening() ? "listening on APRS-IS..." : "connecting to APRS-IS...",
+                                       0.0f, -99.0f, (float)settings.minElevation, now, 4);
+                else
+                    UI::drawTargetWait("Balloons", t.name, (float)t.az, (float)t.el,
+                                       (float)settings.minElevation, now, 4);
             } else if (starlinkMode) {
                 // Starlink train: count down to its next pass (like satellites, but
                 // over just the train), or say so if there's no fresh train loaded.
@@ -826,6 +867,7 @@ static bool quadTap() {
 void loop() {
     M5.update();
     WebControl::handle();          // serve browser requests (no-op until started)
+    Balloon::service();            // pump the APRS-IS balloon stream (no-op until begin())
 
     // Hold the bottom button ~3 s to wipe config & re-provision.
     if (M5.BtnA.pressedFor(3000)) {

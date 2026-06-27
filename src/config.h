@@ -121,6 +121,11 @@ constexpr uint32_t TLE_MAX_AGE_HOURS = 12;
 // (planes above ~25 deg elevation).
 #define AIRCRAFT_RADIUS_NM 12
 
+// High-altitude balloon (APRS-IS) range filter, in km. Balloons reach ~30km, so a
+// wide radius still keeps them at a pointable elevation (a 30km balloon 400km away
+// is ~4 deg up). Used as the APRS-IS server-side "r/lat/lon/km" filter.
+#define BALLOON_RANGE_KM 400
+
 // NTP servers for UTC time (SGP4 needs accurate UTC).
 #define NTP_SERVER_1 "pool.ntp.org"
 #define NTP_SERVER_2 "time.google.com"

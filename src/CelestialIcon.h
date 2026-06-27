@@ -8,7 +8,7 @@
 #include <M5Unified.h>
 
 namespace CelestialIcon {
-    enum Type { SUN, MOON, ROCKY, GASGIANT, RINGED, ICEGIANT, STAR, GALAXY, NEBULA, CLUSTER, PLANE };
+    enum Type { SUN, MOON, ROCKY, GASGIANT, RINGED, ICEGIANT, STAR, GALAXY, NEBULA, CLUSTER, PLANE, BALLOON };
 
     // Pick an icon type from a celestial object's name (case-insensitive).
     Type classify(const char* name);

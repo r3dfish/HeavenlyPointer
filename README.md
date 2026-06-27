@@ -91,6 +91,12 @@ device docs: <https://docs.m5stack.com/en/StackChan>.
   plane, then **SGP4-tracks** it: the head follows the most-overhead member as the line
   crosses the sky, and **counts down to the next train pass** when it's not up. Loads on
   demand (a one-time ~95 KB download), then runs offline from cache.
+- **High-altitude balloons** — point the head at **weather radiosondes and amateur "pico"
+  balloons** (which reach ~30 km) heard near you on the **APRS-IS** network. It keeps a
+  persistent, range-filtered APRS-IS connection running in the background, parses the
+  balloon position beacons (callsign, altitude, speed), and tracks the most-overhead one
+  with the same sticky / prefer-reachable behaviour as the aircraft tracker. Balloons are
+  sparse and beacon every few minutes, so the list fills in as it listens. Online-only.
 - **Sun page** — today's **sunrise / sunset / solar noon** + day length.
 - **Moon page** — the **phase** name and **% illuminated** with a **phase-accurate Moon
   icon**, plus **moonrise / moonset**.

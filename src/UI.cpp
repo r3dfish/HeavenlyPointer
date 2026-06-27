@@ -461,8 +461,8 @@ void drawTracking(const Target& t, float pan, float tilt,
     LovyanGFX& g = hud ? hudG() : *(LovyanGFX*)&M5.Display;
     g.fillScreen(TFT_BLACK);
 
-    // name bar - teal for aircraft, indigo for celestial, else satellite visibility
-    uint16_t bar = (t.kind == 3) ? 0x0451
+    // name bar - teal for aircraft/balloon, indigo for celestial, else satellite visibility
+    uint16_t bar = (t.kind == 3 || t.kind == 4) ? 0x0451
                  : (t.kind != 0) ? 0x3810
                  : t.vis > 0 ? TFT_DARKGREEN : (t.vis == 0 ? TFT_NAVY : TFT_MAROON);
     g.fillRect(0, 0, 320, 28, bar);
@@ -504,15 +504,16 @@ void drawTracking(const Target& t, float pan, float tilt,
         g.drawString(line, 6, 168);
         g.setTextColor(t.vis > 0 ? TFT_GREENYELLOW : TFT_ORANGE, TFT_BLACK);
         g.drawString(Sky::visText(t.vis), 6, 182);
-    } else if (t.kind == 3) {
-        // aircraft: altitude (ft), ground speed (mph), slant distance (mi) + plane icon
+    } else if (t.kind == 3 || t.kind == 4) {
+        // aircraft / balloon: altitude (ft), ground speed (mph), slant distance (mi) + icon
+        bool bal = (t.kind == 4);
         row("ALT",  String((int)(t.altKm / 0.0003048)) + " ft",  TFT_WHITE);
         row("SPD",  String((int)(t.velKms * 3600.0 * KM_TO_MI)) + " mph", TFT_WHITE);
         row("DIST", String((int)(t.rangeKm * KM_TO_MI)) + " mi",  TFT_WHITE);
-        CelestialIcon::draw(g, CelestialIcon::PLANE, 262, 64, 56);
+        CelestialIcon::draw(g, bal ? CelestialIcon::BALLOON : CelestialIcon::PLANE, 262, 64, 56);
         g.setTextDatum(top_center); g.setTextSize(1);
         g.setTextColor(TFT_DARKGREY, TFT_BLACK);
-        g.drawString("aircraft", 262, 96);
+        g.drawString(bal ? "balloon" : "aircraft", 262, 96);
     } else {
         // celestial: distance in miles (bodies only) + a code-drawn icon + label,
         // with time-bound extras for the Sun (rise/set) and Moon (phase).
@@ -621,6 +622,7 @@ void drawTargetWait(const char* category, const char* name,
     bool isSun  = !strcmp(name, "Sun");
     Ephem::MoonPhase mp{};
     if (kind == 3)   CelestialIcon::draw(g, CelestialIcon::PLANE, 160, 52, 42);
+    else if (kind == 4) CelestialIcon::draw(g, CelestialIcon::BALLOON, 160, 52, 42);
     else if (isMoon) { mp = Ephem::moonPhase(utc);
                        CelestialIcon::drawMoonPhase(g, 160, 52, 42, (float)mp.illum, mp.waxing); }
     else             CelestialIcon::draw(g, CelestialIcon::classify(name), 160, 52, 42);

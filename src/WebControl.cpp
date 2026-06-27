@@ -14,6 +14,7 @@
 #include "Ephem.h"
 #include "Aircraft.h"
 #include "Starlink.h"
+#include "Balloon.h"
 #include <M5Unified.h>
 #include <WiFi.h>
 #include <WebServer.h>
@@ -137,7 +138,12 @@ void handleStatus() {
     d["kind"] = (g_targetCat == 0 || g_targetCat == 5 || g_targetCat == 7) ? 0  // sat / favorite / starlink
               : (g_targetCat == 4) ? 2                       // star
               : (g_targetCat == 6) ? 3                       // aircraft
+              : (g_targetCat == 8) ? 4                       // balloon
               : 1;                                           // sun / moon / planet
+    if (g_targetCat == 8) {                          // balloons: how many heard + link state
+        d["blCount"] = Balloon::count();
+        d["blRx"]    = Balloon::listening();
+    }
     if (g_targetCat == 6) {                          // aircraft: how many in range + fetch health
         d["acCount"] = Aircraft::count();
         d["acFetch"] = Aircraft::lastCode();         // 200 ok; <0 connect; -200 parse; other = HTTP
@@ -417,8 +423,8 @@ void handleAction() {
     else if (cmd == "slfetch")  g_starlinkFetchNeeded = true;   // (re)download Starlink train
     else if (cmd == "relocate") g_relocateNeeded   = true;
     else if (cmd == "park")     ServoHead::park();
-    else if (cmd == "next")     { g_targetCat == 6 ? Aircraft::selectStep(+1) : Sky::selectNext(); }
-    else if (cmd == "prev")     { g_targetCat == 6 ? Aircraft::selectStep(-1) : Sky::selectPrev(); }
+    else if (cmd == "next")     { if (g_targetCat==6) Aircraft::selectStep(+1); else if (g_targetCat==8) Balloon::selectStep(+1); else Sky::selectNext(); }
+    else if (cmd == "prev")     { if (g_targetCat==6) Aircraft::selectStep(-1); else if (g_targetCat==8) Balloon::selectStep(-1); else Sky::selectPrev(); }
     else if (cmd == "settarget") setTarget((uint8_t)server.arg("cat").toInt(), server.arg("idx").toInt());
     else if (cmd == "sleep")    g_sleepNow = true;
     else if (cmd == "wake")     g_sleepNow = false;
