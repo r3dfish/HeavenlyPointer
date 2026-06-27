@@ -34,6 +34,8 @@ button.sec{background:#27313f;color:#cfd9e6}
 button.sec:hover{background:#36445c}
 button.sec:active{background:#1b2330;transform:translateY(1px);box-shadow:inset 0 2px 6px rgba(0,0,0,.4)}
 .btns{display:flex;gap:10px}.btns button{margin-top:0}
+.modes{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.modes button{margin-top:0;width:auto;padding:8px 3px;font-size:12px;line-height:1.2;white-space:normal}
 small{color:var(--mut)}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
 </style></head><body>
@@ -42,12 +44,16 @@ small{color:var(--mut)}
 
   <div class=card>
     <h2>Target</h2>
-    <div class=btns>
+    <div class=modes>
       <button class=sec id=tb0 onclick=pick(0,0)>Satellites</button>
       <button class=sec id=tb1 onclick=pick(1,0)>&#9728; Sun</button>
       <button class=sec id=tb2 onclick=pick(2,0)>&#9790; Moon</button>
+      <button class=sec id=tb3 onclick=pick(3,-1)>&#129680; Planet</button>
+      <button class=sec id=tb4 onclick=pick(4,-1)>&#10022; Star</button>
+      <button class=sec id=tb9 onclick=pick(9,-1)>&#9732; Comet</button>
+      <button class=sec id=tb5 onclick=pick(5,-1)>&#9733; Favorites</button>
       <button class=sec id=tb6 onclick=pick(6,0)>&#9992; Aircraft</button>
-      <button class=sec id=tb7 onclick=pick(7,0)>&#128752; Starlink train</button>
+      <button class=sec id=tb7 onclick=pick(7,0)>&#128752; Starlink</button>
       <button class=sec id=tb8 onclick=pick(8,0)>&#127888; Balloons</button>
     </div>
     <div id=slinfo style="margin-top:6px;display:none"><small style=color:var(--mut)></small>
@@ -350,7 +356,7 @@ async function refresh(){
     }
     $('sats').textContent=s.satCount;
     // target picker: highlight the active category, sync the dropdowns + note
-    [0,1,2,6,7,8].forEach(c=>{const b=$('tb'+c); if(b) b.style.outline=(s.tcat===c)?'2px solid var(--acc)':'';});
+    [0,1,2,3,4,5,6,7,8,9].forEach(c=>{const b=$('tb'+c); if(b) b.style.outline=(s.tcat===c)?'2px solid var(--acc)':'';});
     if(s.tcat===3 && $('psel').options.length) $('psel').value=s.tidx;
     if(s.tcat===4 && $('ssel').options.length) $('ssel').value=s.tidx;
     if(s.tcat===9 && $('csel') && $('csel').options.length) $('csel').value=s.tidx;

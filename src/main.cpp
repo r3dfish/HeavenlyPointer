@@ -446,7 +446,10 @@ void stepTarget(int dir) { targetStep(dir); }
 void setTarget(uint8_t cat, int idx) {
     g_targetCat = (cat <= CAT_COMET) ? cat : CAT_SAT_AUTO;
     int n = targetCount();
-    g_targetIdx = (n > 0) ? ((idx % n) + n) % n : 0;
+    // idx < 0 = "category button" with no specific item -> land on the most-visible
+    // one (matches the on-screen category tap); else clamp the explicit index.
+    g_targetIdx = (idx < 0) ? targetBestIndex()
+                : (n > 0)   ? ((idx % n) + n) % n : 0;
     if (g_targetCat == CAT_AIRCRAFT) Aircraft::autoSelect();   // web picked Aircraft: auto best-reachable
     if (g_targetCat == CAT_STARLINK) ensureStarlink();         // web picked Starlink: load/refresh train
     if (g_targetCat == CAT_BALLOON)  { Balloon::begin(); Balloon::autoSelect(); }
