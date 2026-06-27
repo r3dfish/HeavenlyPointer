@@ -38,4 +38,20 @@ void        starAzEl(int i, time_t utc, double latDeg, double lonDeg,
 void raDecToAzEl(double raDeg, double decDeg, time_t utc, double latDeg, double lonDeg,
                  double& azDeg, double& elDeg);
 
+// ---- Sun & Moon time-bound data -------------------------------------------
+// Today's sunrise / sunset / solar-noon as unix-UTC for the observer. Returns
+// false in polar day/night (the Sun never crosses the horizon that day); noon
+// is still filled.
+bool sunTimes(time_t utc, double latDeg, double lonDeg,
+              time_t& riseUtc, time_t& setUtc, time_t& noonUtc);
+
+// Moon illumination + named phase.
+struct MoonPhase {
+    double illum;        // illuminated fraction, 0 (new) .. 1 (full)
+    double age;          // elongation from the Sun, degrees (0=new, 180=full)
+    bool   waxing;       // true while waxing (age < 180)
+    const char* name;    // "New Moon", "Waxing Crescent", ...
+};
+MoonPhase moonPhase(time_t utc);
+
 }  // namespace Ephem

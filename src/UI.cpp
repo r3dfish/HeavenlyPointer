@@ -4,6 +4,7 @@
 #include "UI.h"
 #include "SatIcon.h"
 #include "CelestialIcon.h"
+#include "Ephem.h"
 #include "Settings.h"
 #include <M5Unified.h>
 #include <WiFi.h>
@@ -418,6 +419,11 @@ static void fmtDate(time_t utc, char* out) {
     struct tm tmv; gmtime_r(&local, &tmv);
     sprintf(out, "%04d-%02d-%02d", tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday);
 }
+static void fmtHHMM(time_t utc, char* out) {
+    time_t local = utc + (time_t)settings.tzOffsetMin * 60;
+    struct tm tmv; gmtime_r(&local, &tmv);
+    sprintf(out, "%02d:%02d", tmv.tm_hour, tmv.tm_min);
+}
 
 // Battery % centered at (160,y): red when low, green when charging. Skips if unknown.
 static void drawBatteryCentered(LovyanGFX& g, int y, uint16_t bg) {
@@ -482,18 +488,47 @@ void drawTracking(const Target& t, float pan, float tilt,
         g.setTextColor(t.vis > 0 ? TFT_GREENYELLOW : TFT_ORANGE, TFT_BLACK);
         g.drawString(Sky::visText(t.vis), 6, 182);
     } else {
-        // celestial: distance in miles (bodies only) + a code-drawn icon + label
+        // celestial: distance in miles (bodies only) + a code-drawn icon + label,
+        // with time-bound extras for the Sun (rise/set) and Moon (phase).
         if (t.kind == 1) {
             double mi = t.rangeKm * KM_TO_MI;
             String ds = (mi < 1e6) ? (String((long)mi) + " mi")
                                    : (String(mi / 1e6, 2) + " M mi");
             row("DIST", ds, TFT_WHITE);
         }
-        CelestialIcon::Type ct = CelestialIcon::classify(t.name);
-        CelestialIcon::draw(g, ct, 262, 64, 56);
+        bool isMoon = !strcmp(t.name, "Moon");
+        bool isSun  = !strcmp(t.name, "Sun");
+        const char* label;
+        g.setTextDatum(top_left); g.setTextSize(1);
+        if (isMoon) {
+            Ephem::MoonPhase mp = Ephem::moonPhase(utc);
+            CelestialIcon::drawMoonPhase(g, 262, 64, 56, (float)mp.illum, mp.waxing);
+            label = "the Moon";
+            g.setTextColor(TFT_CYAN, TFT_BLACK);      g.drawString(mp.name, 6, 168);
+            char pl[20]; sprintf(pl, "%d%% lit", (int)(mp.illum * 100 + 0.5));
+            g.setTextColor(TFT_LIGHTGREY, TFT_BLACK); g.drawString(pl, 6, 182);
+        } else {
+            CelestialIcon::Type ct = CelestialIcon::classify(t.name);
+            CelestialIcon::draw(g, ct, 262, 64, 56);
+            label = CelestialIcon::typeName(ct);
+            if (isSun) {
+                time_t ri, se, no; char a[8], b[8], c[8];
+                if (Ephem::sunTimes(utc, settings.lat, settings.lon, ri, se, no)) {
+                    fmtHHMM(ri, a); fmtHHMM(no, b); fmtHHMM(se, c);
+                    char l1[40], l2[40];
+                    sprintf(l1, "rise %s  set %s", a, c);
+                    sprintf(l2, "noon %s  %.1fh", b, (se - ri) / 3600.0);
+                    g.setTextColor(TFT_CYAN, TFT_BLACK);      g.drawString(l1, 6, 168);
+                    g.setTextColor(TFT_LIGHTGREY, TFT_BLACK); g.drawString(l2, 6, 182);
+                } else {
+                    g.setTextColor(TFT_ORANGE, TFT_BLACK);
+                    g.drawString("no sunrise/set today", 6, 168);
+                }
+            }
+        }
         g.setTextDatum(top_center); g.setTextSize(1);
         g.setTextColor(TFT_DARKGREY, TFT_BLACK);
-        g.drawString(CelestialIcon::typeName(ct), 262, 96);
+        g.drawString(label, 262, 96);
     }
 
     // polar sky plot (lower-right) - common to both

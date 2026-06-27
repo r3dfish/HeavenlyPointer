@@ -18,6 +18,7 @@ static double cosd(double x)     { return cos(x * DEG); }
 static double tand(double x)     { return tan(x * DEG); }
 static double asind(double x)    { return asin(x) * R2D; }
 static double atan2d(double y, double x) { return atan2(y, x) * R2D; }
+static double acosd(double x)    { if (x > 1) x = 1; if (x < -1) x = -1; return acos(x) * R2D; }
 
 // Schlyter day number: epoch 2000 Jan 0.0 TDT = JD 2451543.5. Includes the UT
 // fraction.  JD = utc/86400 + 2440587.5  ->  d = JD - 2451543.5.
@@ -39,7 +40,7 @@ static double eccAnom(double M, double e) {
 //      Msun (mean anomaly, for the Moon's perturbations) and the geocentric
 //      ecliptic rectangle xs,ys (AU, for the planets' geocentric conversion). --
 static void sun(double d, double& raDeg, double& decDeg, double& distAU,
-                double& Ls, double& Msun, double& xs, double& ys) {
+                double& Ls, double& Msun, double& xs, double& ys, double& eclLon) {
     double w   = 282.9404 + 4.70935e-5 * d;
     double e   = 0.016709 - 1.151e-9 * d;
     double M   = rev(356.0470 + 0.9856002585 * d);
@@ -50,6 +51,7 @@ static void sun(double d, double& raDeg, double& decDeg, double& distAU,
     double v   = atan2d(yv, xv);
     double r   = sqrt(xv * xv + yv * yv);
     double lon = rev(v + w);
+    eclLon = lon;
     Msun = M; Ls = rev(M + w);
     xs = r * cosd(lon); ys = r * sind(lon);
     double xe = xs, ye = ys * cosd(ecl), ze = ys * sind(ecl);
@@ -97,7 +99,7 @@ static void planet(uint8_t body, double d, double xs, double ys,
 //      Returns geocentric RA/Dec (deg), distance (Earth radii), and the horizon
 //      parallax (deg) used for the topocentric correction in raDecToAzEl().
 static void moon(double d, double Ls, double Msun,
-                 double& raDeg, double& decDeg, double& distER, double& parallaxDeg) {
+                 double& raDeg, double& decDeg, double& distER, double& parallaxDeg, double& eclLon) {
     double N = rev(125.1228 - 0.0529538083 * d);
     double i = 5.1454;
     double w = rev(318.0634 + 0.1643573223 * d);
@@ -127,6 +129,7 @@ static void moon(double d, double Ls, double Msun,
     lat += -0.173 * sind(F - 2 * D) - 0.055 * sind(Mm - F - 2 * D) - 0.046 * sind(Mm + F - 2 * D)
          + 0.033 * sind(F + 2 * D) + 0.017 * sind(2 * Mm + F);
     r += -0.58 * cosd(Mm - 2 * D) - 0.46 * cosd(2 * D);
+    eclLon = rev(lon);
     // ecliptic -> equatorial
     double xec = r * cosd(lat) * cosd(lon);
     double yec = r * cosd(lat) * sind(lon);
@@ -178,14 +181,14 @@ const char* bodyName(uint8_t b) { return b < BODY_COUNT ? kBodyNames[b] : "?"; }
 void bodyAzEl(uint8_t body, time_t utc, double latDeg, double lonDeg,
               double& azDeg, double& elDeg, double& distKm) {
     double d = dayNum(utc), uth = utHours(utc);
-    double sRa, sDec, sAU, Ls, Msun, xs, ys;
-    sun(d, sRa, sDec, sAU, Ls, Msun, xs, ys);
+    double sRa, sDec, sAU, Ls, Msun, xs, ys, sLon;
+    sun(d, sRa, sDec, sAU, Ls, Msun, xs, ys, sLon);
 
     double ra, dec, par = 0.0;
     if (body == SUN) {
         ra = sRa; dec = sDec; distKm = sAU * AU_KM;
     } else if (body == MOON) {
-        double er; moon(d, Ls, Msun, ra, dec, er, par); distKm = er * ER_KM;
+        double er, mLon; moon(d, Ls, Msun, ra, dec, er, par, mLon); distKm = er * ER_KM;
     } else {
         double au; planet(body, d, xs, ys, ra, dec, au); distKm = au * AU_KM;
     }
@@ -222,14 +225,59 @@ const char* starName(int i)   { return (i >= 0 && i < kFixedCount) ? kFixed[i].n
 void raDecToAzEl(double raDeg, double decDeg, time_t utc, double latDeg, double lonDeg,
                  double& azDeg, double& elDeg) {
     double d = dayNum(utc), uth = utHours(utc);
-    double sRa, sDec, sAU, Ls, Msun, xs, ys;
-    sun(d, sRa, sDec, sAU, Ls, Msun, xs, ys);
+    double sRa, sDec, sAU, Ls, Msun, xs, ys, sLon;
+    sun(d, sRa, sDec, sAU, Ls, Msun, xs, ys, sLon);
     horizon(raDeg, decDeg, Ls, uth, latDeg, lonDeg, 0.0, azDeg, elDeg);
 }
 
 void starAzEl(int i, time_t utc, double latDeg, double lonDeg, double& azDeg, double& elDeg) {
     if (i < 0 || i >= kFixedCount) { azDeg = 0; elDeg = -90; return; }
     raDecToAzEl(kFixed[i].raDeg, kFixed[i].decDeg, utc, latDeg, lonDeg, azDeg, elDeg);
+}
+
+// ---- Sun & Moon time-bound data --------------------------------------------
+static const char* phaseName(double age) {
+    if (age < 22.5 || age >= 337.5) return "New Moon";
+    if (age < 67.5)  return "Waxing Crescent";
+    if (age < 112.5) return "First Quarter";
+    if (age < 157.5) return "Waxing Gibbous";
+    if (age < 202.5) return "Full Moon";
+    if (age < 247.5) return "Waning Gibbous";
+    if (age < 292.5) return "Last Quarter";
+    return "Waning Crescent";
+}
+
+MoonPhase moonPhase(time_t utc) {
+    double d = dayNum(utc);
+    double ra, dec, au, Ls, Msun, xs, ys, sLon;
+    sun(d, ra, dec, au, Ls, Msun, xs, ys, sLon);
+    double mra, mdec, mer, par, mLon;
+    moon(d, Ls, Msun, mra, mdec, mer, par, mLon);
+    double age = rev(mLon - sLon);                       // elongation: 0=new, 180=full
+    MoonPhase p;
+    p.age    = age;
+    p.illum  = (1.0 - cosd(age)) / 2.0;
+    p.waxing = (age < 180.0);
+    p.name   = phaseName(age);
+    return p;
+}
+
+bool sunTimes(time_t utc, double latDeg, double lonDeg,
+              time_t& riseUtc, time_t& setUtc, time_t& noonUtc) {
+    time_t day0 = (utc / 86400) * 86400;                 // 0h UT of the day containing utc
+    double d = dayNum(day0) + 0.5;                       // ~noon UT for the Sun's elements
+    double ra, dec, au, Ls, Msun, xs, ys, sLon;
+    sun(d, ra, dec, au, Ls, Msun, xs, ys, sLon);
+    double GMST0 = rev(Ls + 180.0);
+    double transitUT = rev(ra - GMST0 - lonDeg) / 15.0;  // UT hours [0,24) when HA=0 (solar noon)
+    noonUtc = day0 + (time_t)(transitUT * 3600.0 + 0.5);
+    // -0.833 deg accounts for refraction + the Sun's apparent radius at the horizon.
+    double cosH0 = (sind(-0.833) - sind(latDeg) * sind(dec)) / (cosd(latDeg) * cosd(dec));
+    if (cosH0 < -1.0 || cosH0 > 1.0) return false;       // polar day / night: no rise/set
+    double H0 = acosd(cosH0) / 15.0;                     // half the day length, hours
+    riseUtc = day0 + (time_t)((transitUT - H0) * 3600.0 + 0.5);
+    setUtc  = day0 + (time_t)((transitUT + H0) * 3600.0 + 0.5);
+    return true;
 }
 
 }  // namespace Ephem

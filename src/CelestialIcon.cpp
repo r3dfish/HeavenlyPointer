@@ -173,4 +173,23 @@ void draw(LovyanGFX& g, Type t, int cx, int cy, int s) {
     }
 }
 
+void drawMoonPhase(LovyanGFX& g, int cx, int cy, int s, float illum, bool waxing) {
+    auto k = [&](float f) { return (int)lroundf(s * f); };
+    int r = k(0.36f);
+    if (illum < 0) illum = 0;
+    if (illum > 1) illum = 1;
+    g.fillCircle(cx, cy, r, 0x3186);                       // dark (earthshine) disk
+    // Terminator is an ellipse: at each row its x = f*w, with f = 1-2*illum
+    // running +1 (new) .. -1 (full). The lit side flips with waxing/waning.
+    float f = 1.0f - 2.0f * illum;
+    for (int dy = -r; dy <= r; ++dy) {
+        int w = (int)lroundf(sqrtf((float)(r * r - dy * dy)));
+        int x0, x1;
+        if (waxing) { x0 = (int)lroundf(f * w); x1 =  w; }                  // lit on the right
+        else        { x0 = -w;                  x1 = (int)lroundf(-f * w); } // lit on the left
+        if (x1 > x0) g.drawFastHLine(cx + x0, cy + dy, x1 - x0 + 1, C_MOON);
+    }
+    g.drawCircle(cx, cy, r, C_MOOND);
+}
+
 }  // namespace CelestialIcon
