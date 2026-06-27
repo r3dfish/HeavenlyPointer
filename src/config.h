@@ -8,7 +8,7 @@
 #pragma once
 
 // Firmware version (shown on the boot splash). Bump this per release.
-#define FW_VERSION "v1.1.0"
+#define FW_VERSION "v1.2.0"
 
 // ---------------------------------------------------------------------------
 //  Head / servo geometry  (StackChan-BSP serial-bus servos)

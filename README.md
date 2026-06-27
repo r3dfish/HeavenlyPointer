@@ -60,6 +60,29 @@ device docs: <https://docs.m5stack.com/en/StackChan>.
 
 ---
 
+## What's new in v1.2.0
+
+- **Point at the whole sky, not just satellites** — a new **target picker** adds the
+  **Sun, Moon, planets**, and a catalog of **bright stars + deep-sky objects** (galaxies,
+  nebulae, clusters). Every position is computed **offline** from the time + your
+  location — accurate to well under the head's own pointing error.
+- **Target picker, two ways** — on the device, **tap the top-centre** of the screen to
+  cycle category (*Satellites · Sun · Moon · Planets · Stars/DSO · Favorites*) and the
+  **top corners** to step within it; or use the **Target card** in the web UI (dropdowns
+  show each object's current elevation + whether it's up). Switching category lands on
+  the **highest object the head can actually point at**.
+- **One-tap favorites** — **ISS, Tiangong, and Hubble** shortcuts: tracks them when
+  they're up, and counts down to the **next pass** when they're not.
+- **Sun page** — today's **sunrise / sunset / solar noon** + day length.
+- **Moon page** — the **phase** name and **% illuminated** with a **phase-accurate Moon
+  icon**, plus **moonrise / moonset**.
+- **Celestial icons** — code-drawn icons for the rayed Sun, each planet type (rocky /
+  gas-giant / ringed / ice-giant), 5-point stars, and galaxy / nebula / cluster.
+- **Distances in miles** — bodies in miles (Moon, planets), stars in **light-years +
+  miles**; the celestial HUD drops the satellite-only altitude / velocity / sub-point.
+
+---
+
 ## What's new in v1.1.0
 
 - **Magnetometer auto-heading** — let the on-board compass figure out which way
@@ -95,7 +118,7 @@ device docs: <https://docs.m5stack.com/en/StackChan>.
 
 ## Install (flash a prebuilt release)
 
-Pick whichever is easiest — all three flash the same v1.1.0 image. That single
+Pick whichever is easiest — all three flash the same v1.2.0 image. That single
 image already contains the bootloader, partition table and app; the device
 formats its own filesystem and downloads satellite data on first boot, then drops
 into WiFi setup (see [Using it](#using-it)).
@@ -118,11 +141,11 @@ Edge: plug in the CoreS3 over USB-C, click **Connect**, pick its port, and flash
 
 ### Command line (esptool)
 
-Download `HeavenlyPointer-v1.1.0.bin` from the **[Releases](https://github.com/r3dfish/HeavenlyPointer/releases)** page, then:
+Download `HeavenlyPointer-v1.2.0.bin` from the **[Releases](https://github.com/r3dfish/HeavenlyPointer/releases)** page, then:
 
 ```bash
 # esptool (pip install esptool); add --port /dev/ttyACM0 (Linux/Mac) or COMx (Windows) if needed
-esptool.py --chip esp32s3 --baud 1500000 write_flash 0x0 HeavenlyPointer-v1.1.0.bin
+esptool.py --chip esp32s3 --baud 1500000 write_flash 0x0 HeavenlyPointer-v1.2.0.bin
 ```
 
 (You can also point M5Burner's **Custom firmware** at that `.bin` and burn it at offset `0x0`.)
