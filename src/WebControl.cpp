@@ -45,6 +45,7 @@ int hhmmToMin(const String& s) {
 
 // ---- GET / : the control page (served straight from flash) ----------------
 void handleIndex() {
+    server.sendHeader("Cache-Control", "no-cache");   // always serve the current UI after a firmware update
     server.send_P(200, "text/html", INDEX_HTML);
 }
 
