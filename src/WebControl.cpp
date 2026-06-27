@@ -308,6 +308,7 @@ void handleConfigPost() {
         String z = server.arg("tzoff"); z.trim();
         if (z.length()) {
             int newOff = (int)lroundf(z.toFloat() * 60.0f);
+            if (newOff < -840) newOff = -840; if (newOff > 840) newOff = 840;   // clamp +/-14h
             if (newOff != settings.tzOffsetMin) {   // only pin if actually changed
                 settings.tzOffsetMin = newOff;
                 settings.tzManual    = true;
@@ -324,7 +325,7 @@ void handleConfigPost() {
     if (server.hasArg("acrad")) {
         int r = server.arg("acrad").toInt();
         if (r < 2)   r = 2;
-        if (r > 250) r = 250;
+        if (r > 80) r = 80;
         settings.aircraftRadius = r;
         Aircraft::setRadius(r);
     }
@@ -384,13 +385,14 @@ void handleConfigPost() {
     if (server.hasArg("lat") && server.hasArg("lon")) {
         String la = server.arg("lat"), lo = server.arg("lon");
         la.trim(); lo.trim();
-        if (la.length() && lo.length()) {
-            settings.lat = la.toDouble();
-            settings.lon = lo.toDouble();
-            settings.hasLocation = true;
+        double nlat = la.toDouble(), nlon = lo.toDouble();
+        if (la.length() && lo.length() && isfinite(nlat) && isfinite(nlon) &&
+            nlat >= -90.0 && nlat <= 90.0 && nlon >= -180.0 && nlon <= 180.0) {
+            settings.lat = nlat; settings.lon = nlon; settings.hasLocation = true;
             Sky::setSite(settings.lat, settings.lon, settings.altM);
-            Aircraft::setSite(settings.lat, settings.lon, settings.altM);   // else stale az/el
-            Starlink::setSite(settings.lat, settings.lon, settings.altM);
+            Aircraft::setSite(settings.lat, settings.lon, settings.altM);   // all trackers re-site,
+            Starlink::setSite(settings.lat, settings.lon, settings.altM);   // else stale az/el +
+            Balloon::setSite(settings.lat, settings.lon, settings.altM);    // wrong APRS-IS filter
         }
     }
 
@@ -430,8 +432,8 @@ void handleAction() {
     else if (cmd == "slfetch")  g_starlinkFetchNeeded = true;   // (re)download Starlink train
     else if (cmd == "relocate") g_relocateNeeded   = true;
     else if (cmd == "park")     ServoHead::park();
-    else if (cmd == "next")     { if (g_targetCat==6) Aircraft::selectStep(+1); else if (g_targetCat==8) Balloon::selectStep(+1); else Sky::selectNext(); }
-    else if (cmd == "prev")     { if (g_targetCat==6) Aircraft::selectStep(-1); else if (g_targetCat==8) Balloon::selectStep(-1); else Sky::selectPrev(); }
+    else if (cmd == "next")     stepTarget(+1);   // per-category, all 10 categories
+    else if (cmd == "prev")     stepTarget(-1);
     else if (cmd == "settarget") setTarget((uint8_t)server.arg("cat").toInt(), server.arg("idx").toInt());
     else if (cmd == "sleep")    g_sleepNow = true;
     else if (cmd == "wake")     g_sleepNow = false;

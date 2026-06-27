@@ -18,6 +18,7 @@ void Settings::load() {
     altM         = p.getDouble("alt", 0.0);
     hasLocation  = p.getBool("hasloc", false);
     tzOffsetMin  = p.getInt("tzoff", 0);
+    if (tzOffsetMin < -840) tzOffsetMin = -840; if (tzOffsetMin > 840) tzOffsetMin = 840;   // +/-14h
     tzManual     = p.getBool("tzman", false);
     facing       = (Facing)p.getUChar("facing", FACE_NORTH);
     hasFacing    = p.getBool("hasface", false);

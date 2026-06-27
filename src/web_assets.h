@@ -118,7 +118,7 @@ small{color:var(--mut)}
 
     <label>Aircraft (ADS-B) search radius — nautical miles</label>
     <div class=row>
-      <div><input id=acrad type=number min=2 max=250 step=1 style="width:auto"></div>
+      <div><input id=acrad type=number min=2 max=80 step=1 style="width:auto"></div>
       <div><small>Live planes only; needs WiFi.</small></div>
     </div>
     <small>Tradeoff with how busy your sky is: a big radius covers more sky but
@@ -234,6 +234,7 @@ small{color:var(--mut)}
 
 <script>
 const $=id=>document.getElementById(id);
+const esc=s=>(s+'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');  // safe for text + attrs
 const f1=(n,d=1)=>(n==null?'—':Number(n).toFixed(d));
 const KM2MI=0.621371;
 const fmtMi=km=>{const mi=km*KM2MI; return mi>=1e6 ? (mi/1e6).toFixed(2)+' M mi' : Math.round(mi).toLocaleString()+' mi';};
@@ -406,8 +407,8 @@ let favList=[], g_sats=[];
 function favOpts(cur){
   cur=(cur||'').trim(); let found=false, html='';
   g_sats.forEach(n=>{ const sel=(!found && cur && n.toLowerCase().includes(cur.toLowerCase())); if(sel)found=true;
-    html+=`<option value="${n.replace(/"/g,'&quot;')}"${sel?' selected':''}>${n}</option>`; });
-  if(cur && !found) html=`<option value="${cur.replace(/"/g,'&quot;')}" selected>${cur}${g_sats.length?' — not in this catalog':''}</option>`+html;
+    html+=`<option value="${esc(n)}"${sel?' selected':''}>${esc(n)}</option>`; });
+  if(cur && !found) html=`<option value="${esc(cur)}" selected>${esc(cur)}${g_sats.length?' — not in this catalog':''}</option>`+html;
   if(!cur) html='<option value="" selected>— pick a satellite —</option>'+html;
   return html;
 }
@@ -415,7 +416,7 @@ function renderFavs(){
   const e=$('faveditor'); if(!e) return;
   e.innerHTML=favList.map((f,i)=>
     `<div style="display:flex;gap:6px;margin-bottom:6px">
-       <input value="${(f.name||'').replace(/"/g,'&quot;')}" oninput="favList[${i}].name=this.value" placeholder=Label style="flex:1;min-width:0">
+       <input value="${esc(f.name||'')}" oninput="favList[${i}].name=this.value" placeholder=Label style="flex:1;min-width:0">
        <select onchange="favList[${i}].match=this.value" style="flex:2;min-width:0">${favOpts(f.match)}</select>
        <button class=sec onclick="favList.splice(${i},1);renderFavs()" style="flex:none;width:auto;margin-top:0">✕</button>
      </div>`).join('');
@@ -423,7 +424,8 @@ function renderFavs(){
 function addFav(){ favList.push({name:'',match:''}); renderFavs(); }
 async function saveFavs(){
   const s=favList.filter(f=>(f.match||'').trim()).map(f=>{const m=f.match.trim();
-    return (((f.name||'').trim()||m.split(' (')[0])+'|'+m);}).join(';');
+    const lbl=(f.name||'').trim().replace(/[|;]/g,' ');   // delimiters would corrupt the list
+    return ((lbl||m.split(' (')[0])+'|'+m);}).join(';');
   const b=new URLSearchParams(); b.append('favs',s);
   await fetch('/config',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b});
   setTimeout(()=>{loadCfg();loadTargets();refresh();},400);
@@ -458,10 +460,10 @@ async function pick(cat,idx){
 async function loadTargets(){
   try{
     const t=await (await fetch('/targets.json')).json();
-    const opt=a=>a.map((o,i)=>`<option value=${i}>${o.name} (${o.el>=0?'↑':'↓'}${Math.abs(o.el)}°)</option>`).join('');
+    const opt=a=>a.map((o,i)=>`<option value=${i}>${esc(o.name)} (${o.el>=0?'↑':'↓'}${Math.abs(o.el)}°)</option>`).join('');
     $('psel').innerHTML=opt(t.planets); $('ssel').innerHTML=opt(t.stars);
-    if($('csel') && t.comets) $('csel').innerHTML=t.comets.map((o,i)=>`<option value=${i}>${o.name} (${o.el>=0?'↑':'↓'}${Math.abs(o.el)}° · ${(o.au||0).toFixed(1)}AU)</option>`).join('');
-    $('favrow').innerHTML=(t.favorites||[]).map((n,i)=>`<button class=sec onclick=pick(5,${i})>★ ${n}</button>`).join('');
+    if($('csel') && t.comets) $('csel').innerHTML=t.comets.map((o,i)=>`<option value=${i}>${esc(o.name)} (${o.el>=0?'↑':'↓'}${Math.abs(o.el)}° · ${(o.au||0).toFixed(1)}AU)</option>`).join('');
+    $('favrow').innerHTML=(t.favorites||[]).map((n,i)=>`<button class=sec onclick=pick(5,${i})>★ ${esc(n)}</button>`).join('');
   }catch(e){}
 }
 loadCfg(); loadTargets(); loadSats(); refresh(); setInterval(refresh,1500); setInterval(loadTargets,60000);

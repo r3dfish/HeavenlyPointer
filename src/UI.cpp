@@ -401,6 +401,7 @@ static void drawPolar(LovyanGFX& g, int cx, int cy, int R, double az, double el)
 // shown so it's clear which zone it is. Tracking still uses UTC internally.
 static void fmtClock(time_t utc, char* out) {
     int    om    = settings.tzOffsetMin;
+    if (om < -840) om = -840; if (om > 840) om = 840;     // bound +/-14h: keeps the clk[24] buffer safe
     time_t local = utc + (time_t)om * 60;
     struct tm tmv; gmtime_r(&local, &tmv);
     int  ao = om < 0 ? -om : om;

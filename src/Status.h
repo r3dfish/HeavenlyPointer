@@ -66,6 +66,7 @@ extern String g_geoCity;
 extern uint8_t g_targetCat;
 extern int     g_targetIdx;
 void setTarget(uint8_t cat, int idx);   // set the active target (clamps the index)
+void stepTarget(int dir);               // web prev/next: per-category step (+1/-1)
 
 // One-tap favorite satellites (category 5), editable from the web UI.
 int         favoriteCount();

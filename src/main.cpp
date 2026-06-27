@@ -78,10 +78,8 @@ static const int FAV_MAX = 10;
 static Favorite  g_favs[FAV_MAX];
 static int       g_favN = 0;
 
-static void loadFavorites() {
+static int parseFavorites(const String& s) {
     g_favN = 0;
-    String s = settings.favorites;
-    if (s.length() == 0) s = "ISS|ZARYA;Tiangong|TIANHE;Hubble|HST";    // built-in default
     int start = 0;
     while (start < (int)s.length() && g_favN < FAV_MAX) {
         int semi = s.indexOf(';', start);
@@ -95,6 +93,14 @@ static void loadFavorites() {
         if (semi < 0) break;
         start = semi + 1;
     }
+    return g_favN;
+}
+static void loadFavorites() {
+    // Fall back to the built-in default whenever the saved list is empty OR
+    // malformed (parses to zero valid entries) - so g_favN is never 0, which
+    // also keeps targetStep()/targetCount() off a %0 path.
+    if (parseFavorites(settings.favorites) == 0)
+        parseFavorites("ISS|ZARYA;Tiangong|TIANHE;Hubble|HST");
 }
 int         favoriteCount()      { return g_favN; }
 const char* favoriteName(int i)  { return (i >= 0 && i < g_favN) ? g_favs[i].name.c_str()  : "?"; }
@@ -425,11 +431,15 @@ static void targetStep(int dir) {
         return;
     }
     int n = targetCount();
+    if (n <= 0) return;                                    // guard %0 (e.g. empty favorites)
     g_targetIdx = (g_targetIdx + dir + n) % n;
     applyTargetFilter();                                   // favorites: re-point the filter
     s_idleSince = 0;
     s_forceRedraw = true;
 }
+
+// Web prev/next: same per-category stepping as the on-screen corner taps.
+void stepTarget(int dir) { targetStep(dir); }
 
 // Set the active target directly (used by the web picker). Clamps the index to
 // the category. Declared in Status.h.

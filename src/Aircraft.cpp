@@ -158,7 +158,7 @@ void selectAfterRefresh() {
 }  // anonymous namespace
 
 void setSite(double lat, double lon, double altM) { s_lat = lat; s_lon = lon; s_altKm = altM / 1000.0; }
-void setRadius(int nm) { if (nm < 2) nm = 2; if (nm > 250) nm = 250; s_radiusNm = nm; }
+void setRadius(int nm) { if (nm < 2) nm = 2; if (nm > 80) nm = 80; s_radiusNm = nm; }  // cap payload size
 int  count() { return g_count; }
 int  currentIndex() { return s_selIdx; }
 int  lastCode() { return s_lastCode; }

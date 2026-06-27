@@ -200,6 +200,9 @@ void begin(){ s_started=true; }     // service() owns the (throttled) connecting
 
 void service(bool mayConnect){
     if(!s_started) return;
+    // Off the balloon screen: drop the link + heard list so an idle TCP socket
+    // doesn't linger (and we don't burn CPU parsing APRS traffic) all session.
+    if(!mayConnect){ if(s_cli.connected()){ s_cli.stop(); g_count=0; s_selName[0]=0; } return; }
     uint32_t now=millis();
     if(!s_cli.connected()){
         // Only (re)connect while the user is on the balloon screen, so the blocking

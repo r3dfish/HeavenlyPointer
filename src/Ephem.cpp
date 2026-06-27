@@ -156,7 +156,12 @@ static void horizon(double raDeg, double decDeg, double Ls, double uth,
         double rho   = 0.99833 + 0.00167 * cosd(2 * latDeg);
         double g     = atan2d(tand(gclat), cosd(HA));
         double topRA  = raDeg  - parallaxDeg * rho * cosd(gclat) * sind(HA) / cosd(decDeg);
-        double topDec = decDeg - parallaxDeg * rho * sind(gclat) * sind(g - decDeg) / sind(g);
+        // sind(g)==0 exactly at the equator (gclat==0); the dec shift -> 0/0 there.
+        // Guard it (the latitudinal parallax term is ~0 at the equator anyway).
+        double sg = sind(g);
+        double topDec = (fabs(sg) > 1e-9)
+                      ? decDeg - parallaxDeg * rho * sind(gclat) * sind(g - decDeg) / sg
+                      : decDeg;
         raDeg = topRA; decDeg = topDec;
         HA = rev(LST - raDeg);
     }
