@@ -53,6 +53,15 @@ small{color:var(--mut)}
     </div>
     <div class=btns id=favrow style=margin-top:8px></div>
     <div style=margin-top:6px><small id=tgtnote style=color:var(--mut)>—</small></div>
+    <details style=margin-top:8px>
+      <summary style="cursor:pointer;color:var(--acc)">&#9998; Edit favorites</summary>
+      <div id=faveditor style=margin-top:8px></div>
+      <div class=btns style=margin-top:6px>
+        <button class=sec onclick=addFav()>+ Add</button>
+        <button onclick=saveFavs()>Save favorites</button>
+      </div>
+      <small style=color:var(--mut)>“Match” = a unique part of the satellite's catalog name (e.g. <b>ZARYA</b> for the ISS); it must be present in your loaded TLE group.</small>
+    </details>
   </div>
 
   <div class=card>
@@ -326,6 +335,24 @@ async function loadCfg(){
   $('sleepsched').checked=c.sleepSchedule; $('sleepstart').value=c.sleepStart; $('sleepend').value=c.sleepEnd;
   if(c.hasLocation){ $('lat').value=c.lat; $('lon').value=c.lon; }
   $('ver').textContent=c.version||'';
+  favList=(c.favorites||[]).map(f=>({name:f.name,match:f.match})); renderFavs();
+}
+let favList=[];
+function renderFavs(){
+  const e=$('faveditor'); if(!e) return;
+  e.innerHTML=favList.map((f,i)=>
+    `<div style="display:flex;gap:6px;margin-bottom:6px">
+       <input value="${(f.name||'').replace(/"/g,'&quot;')}" oninput="favList[${i}].name=this.value" placeholder=Label style=flex:1>
+       <input value="${(f.match||'').replace(/"/g,'&quot;')}" oninput="favList[${i}].match=this.value" placeholder="matches name…" style=flex:1>
+       <button class=sec onclick="favList.splice(${i},1);renderFavs()">✕</button>
+     </div>`).join('');
+}
+function addFav(){ favList.push({name:'',match:''}); renderFavs(); }
+async function saveFavs(){
+  const s=favList.filter(f=>(f.match||'').trim()).map(f=>(((f.name||'').trim()||f.match.trim())+'|'+f.match.trim())).join(';');
+  const b=new URLSearchParams(); b.append('favs',s);
+  await fetch('/config',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b});
+  setTimeout(()=>{loadCfg();loadTargets();refresh();},400);
 }
 function hsrcChange(){ const auto=$('hsrc').value==='1';
   $('autohead').style.display=auto?'block':'none'; $('manualhead').style.display=auto?'none':'block'; }

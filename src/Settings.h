@@ -42,6 +42,7 @@ struct Settings {
     double   panLimit     = 120.0; // deg; azimuth reach +/- from "forward"
     String   filter;               // optional satellite name substring filter ("" = all)
     uint8_t  orbitClass = ORBIT_LEO;  // which orbit classes to track (see OrbitClass)
+    String   favorites;            // one-tap favorites "Name|MATCH;Name|MATCH;..." ("" = built-in)
     bool     ledBars = true;          // RGB bars: green=tracking, red=waiting
 
     // --- Sleep / quiet hours (all times are LOCAL minutes since midnight) ---

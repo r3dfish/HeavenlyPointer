@@ -206,6 +206,11 @@ void handleConfigJson() {
     d["tzOffsetHours"]= settings.tzOffsetMin / 60.0;
     d["satCount"]     = Sky::count();
     d["version"]      = FW_VERSION;
+    JsonArray fa = d["favorites"].to<JsonArray>();
+    for (int i = 0; i < favoriteCount(); i++) {
+        JsonObject o = fa.add<JsonObject>();
+        o["name"] = favoriteName(i); o["match"] = favoriteMatch(i);
+    }
     String out; serializeJson(d, out);
     sendJson(200, out);
 }
@@ -321,6 +326,8 @@ void handleConfigPost() {
             Sky::setSite(settings.lat, settings.lon, settings.altM);
         }
     }
+
+    if (server.hasArg("favs")) setFavorites(server.arg("favs"));   // one-tap favorites list
 
     // Guard against inverted limits (else nothing is ever reachable).
     if (settings.minElevation > settings.maxElevation) {

@@ -66,6 +66,8 @@ extern uint8_t g_targetCat;
 extern int     g_targetIdx;
 void setTarget(uint8_t cat, int idx);   // set the active target (clamps the index)
 
-// Curated one-tap favorite satellites (category 5).
+// One-tap favorite satellites (category 5), editable from the web UI.
 int         favoriteCount();
 const char* favoriteName(int i);
+const char* favoriteMatch(int i);
+void        setFavorites(const String& serialized);   // "Name|MATCH;Name|MATCH;..."

@@ -63,20 +63,38 @@ enum TargetCat : uint8_t { CAT_SAT_AUTO, CAT_SUN, CAT_MOON, CAT_PLANET, CAT_STAR
 uint8_t g_targetCat = CAT_SAT_AUTO;        // extern in Status.h - the web picker writes it too
 int     g_targetIdx = 0;                   // index within the category (planet #, star #)
 
-// One-tap favorite satellites. The match is a UNIQUE name substring (ZARYA for
-// the ISS, not "ISS" which also hits ISS (NAUKA)/OBJECT). A favorite is just
-// satellite-auto mode locked to one sat via the Sky name filter, so it reuses
-// the whole pipeline (tracking HUD + next-pass countdown). Needs the sat to be
-// in the loaded catalog (the default "visual" group has all three).
-struct Favorite { const char* name; const char* match; };
-static const Favorite kFavorites[] = {
-    { "ISS",      "ZARYA"  },
-    { "Tiangong", "TIANHE" },
-    { "Hubble",   "HST"    },
-};
-static const int kFavCount = sizeof(kFavorites) / sizeof(kFavorites[0]);
-int         favoriteCount() { return kFavCount; }
-const char* favoriteName(int i) { return (i >= 0 && i < kFavCount) ? kFavorites[i].name : "?"; }
+// One-tap favorite satellites - editable from the web UI, persisted in settings
+// as "Name|MATCH;Name|MATCH;...". MATCH is a UNIQUE catalog-name substring (ZARYA
+// for the ISS, not "ISS" which also hits ISS (NAUKA)/OBJECT). A favorite is just
+// satellite-auto mode locked to one sat via the Sky name filter, so it reuses the
+// whole pipeline (tracking HUD + next-pass countdown). The sat must be in the
+// loaded catalog (so its TLE is available).
+struct Favorite { String name; String match; };
+static const int FAV_MAX = 10;
+static Favorite  g_favs[FAV_MAX];
+static int       g_favN = 0;
+
+static void loadFavorites() {
+    g_favN = 0;
+    String s = settings.favorites;
+    if (s.length() == 0) s = "ISS|ZARYA;Tiangong|TIANHE;Hubble|HST";    // built-in default
+    int start = 0;
+    while (start < (int)s.length() && g_favN < FAV_MAX) {
+        int semi = s.indexOf(';', start);
+        String e = (semi < 0) ? s.substring(start) : s.substring(start, semi);
+        int bar = e.indexOf('|');
+        if (bar > 0) {
+            g_favs[g_favN].name  = e.substring(0, bar);  g_favs[g_favN].name.trim();
+            g_favs[g_favN].match = e.substring(bar + 1); g_favs[g_favN].match.trim();
+            if (g_favs[g_favN].match.length()) g_favN++;
+        }
+        if (semi < 0) break;
+        start = semi + 1;
+    }
+}
+int         favoriteCount()      { return g_favN; }
+const char* favoriteName(int i)  { return (i >= 0 && i < g_favN) ? g_favs[i].name.c_str()  : "?"; }
+const char* favoriteMatch(int i) { return (i >= 0 && i < g_favN) ? g_favs[i].match.c_str() : "";  }
 
 // --------------------------------------------------------------------------
 static uint32_t tleAgeSeconds(time_t now) {
@@ -303,7 +321,7 @@ static int targetCount() {
     switch (g_targetCat) {
         case CAT_PLANET:   return 7;                        // Mercury..Neptune
         case CAT_STAR:     return Ephem::starCount();
-        case CAT_FAVORITE: return kFavCount;
+        case CAT_FAVORITE: return g_favN;
         default:           return 1;                        // sat-auto / Sun / Moon
     }
 }
@@ -315,8 +333,8 @@ static const char* targetCatName(uint8_t c) {
 // Point the Sky name filter at the chosen favorite (so the satellite pipeline
 // tracks + counts down to just that sat); restore the user's filter otherwise.
 static void applyTargetFilter() {
-    if (g_targetCat == CAT_FAVORITE && g_targetIdx < kFavCount)
-        Sky::setFilter(kFavorites[g_targetIdx].match);
+    if (g_targetCat == CAT_FAVORITE && g_targetIdx < g_favN)
+        Sky::setFilter(g_favs[g_targetIdx].match);
     else
         Sky::setFilter(settings.filter);
 }
@@ -370,6 +388,20 @@ void setTarget(uint8_t cat, int idx) {
     applyTargetFilter();
     s_idleSince   = 0;
     s_forceRedraw = true;
+}
+
+// Replace the favorites list (from the web UI), persist, and re-apply if we're
+// currently on a favorite. Declared in Status.h.
+void setFavorites(const String& serialized) {
+    settings.favorites = serialized;
+    settings.save();
+    loadFavorites();
+    if (g_targetCat == CAT_FAVORITE) {
+        if (g_targetIdx >= g_favN) g_targetIdx = 0;
+        applyTargetFilter();
+        s_idleSince = 0;
+        s_forceRedraw = true;
+    }
 }
 
 // One tracking iteration (called continuously while in ST_TRACK).
@@ -650,6 +682,7 @@ void setup() {
     }
 
     settings.load();
+    loadFavorites();                       // parse the one-tap favorites list
     ServoHead::begin();                    // parks the head
     Compass::begin();                      // magnetometer (loads stored offsets)
     applyForwardBearing();                 // forward bearing from manual/auto heading (cached declination)

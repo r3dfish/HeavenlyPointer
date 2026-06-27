@@ -33,6 +33,7 @@ void Settings::load() {
     maxElevation = p.getDouble("maxel", 90.0);
     panLimit     = p.getDouble("panlim", 120.0);
     filter       = p.getString("filter", "");
+    favorites    = p.getString("favs", "");
     orbitClass   = p.getUChar("orbit", ORBIT_LEO);
     ledBars      = p.getBool("leds", true);
     sleepSchedule = p.getBool("slsch", false);
@@ -66,6 +67,7 @@ void Settings::save() {
     p.putDouble("maxel", maxElevation);
     p.putDouble("panlim", panLimit);
     p.putString("filter", filter);
+    p.putString("favs", favorites);
     p.putUChar("orbit", orbitClass);
     p.putBool("leds", ledBars);
     p.putBool("slsch", sleepSchedule);

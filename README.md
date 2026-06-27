@@ -71,8 +71,9 @@ device docs: <https://docs.m5stack.com/en/StackChan>.
   **top corners** to step within it; or use the **Target card** in the web UI (dropdowns
   show each object's current elevation + whether it's up). Switching category lands on
   the **highest object the head can actually point at**.
-- **One-tap favorites** — **ISS, Tiangong, and Hubble** shortcuts: tracks them when
-  they're up, and counts down to the **next pass** when they're not.
+- **One-tap favorites** — **ISS, Tiangong, and Hubble** shortcuts (tracks them when
+  they're up, counts down to the **next pass** when they're not), **editable from the
+  web UI** so you can curate your own list.
 - **Sun page** — today's **sunrise / sunset / solar noon** + day length.
 - **Moon page** — the **phase** name and **% illuminated** with a **phase-accurate Moon
   icon**, plus **moonrise / moonset**.
