@@ -56,12 +56,11 @@ small{color:var(--mut)}
     <details style=margin-top:8px>
       <summary style="cursor:pointer;color:var(--acc)">&#9998; Edit favorites</summary>
       <div id=faveditor style=margin-top:8px></div>
-      <datalist id=satlist></datalist>
       <div class=btns style=margin-top:6px>
         <button class=sec onclick=addFav()>+ Add</button>
         <button onclick=saveFavs()>Save favorites</button>
       </div>
-      <small style=color:var(--mut)>Pick a satellite from the dropdown (it lists your loaded catalog) — or type a unique part of a name. Label is optional. Only satellites in your loaded TLE group can be tracked.</small>
+      <small style=color:var(--mut)>Pick a satellite from the dropdown — it lists every satellite in your loaded catalog. Label is optional. (To favourite something outside the current group, switch the TLE group first so its data is loaded.)</small>
     </details>
   </div>
 
@@ -338,13 +337,21 @@ async function loadCfg(){
   $('ver').textContent=c.version||'';
   favList=(c.favorites||[]).map(f=>({name:f.name,match:f.match})); renderFavs();
 }
-let favList=[];
+let favList=[], g_sats=[];
+function favOpts(cur){
+  cur=(cur||'').trim(); let found=false, html='';
+  g_sats.forEach(n=>{ const sel=(!found && cur && n.toLowerCase().includes(cur.toLowerCase())); if(sel)found=true;
+    html+=`<option value="${n.replace(/"/g,'&quot;')}"${sel?' selected':''}>${n}</option>`; });
+  if(cur && !found) html=`<option value="${cur.replace(/"/g,'&quot;')}" selected>${cur}${g_sats.length?' — not in this catalog':''}</option>`+html;
+  if(!cur) html='<option value="" selected>— pick a satellite —</option>'+html;
+  return html;
+}
 function renderFavs(){
   const e=$('faveditor'); if(!e) return;
   e.innerHTML=favList.map((f,i)=>
     `<div style="display:flex;gap:6px;margin-bottom:6px">
        <input value="${(f.name||'').replace(/"/g,'&quot;')}" oninput="favList[${i}].name=this.value" placeholder=Label style=flex:1>
-       <input value="${(f.match||'').replace(/"/g,'&quot;')}" oninput="favList[${i}].match=this.value" placeholder="pick a satellite…" list=satlist style=flex:2>
+       <select onchange="favList[${i}].match=this.value" style=flex:2>${favOpts(f.match)}</select>
        <button class=sec onclick="favList.splice(${i},1);renderFavs()">✕</button>
      </div>`).join('');
 }
@@ -358,7 +365,7 @@ async function saveFavs(){
 }
 async function loadSats(){
   try{ const d=await (await fetch('/sats.json')).json();
-    $('satlist').innerHTML=(d.sats||[]).map(n=>`<option value="${(n||'').replace(/"/g,'&quot;')}">`).join('');
+    g_sats=(d.sats||[]).slice().sort((a,b)=>a.localeCompare(b)); renderFavs();
   }catch(e){}
 }
 function hsrcChange(){ const auto=$('hsrc').value==='1';
