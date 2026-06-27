@@ -139,6 +139,7 @@ void handleStatus() {
               : (g_targetCat == 4) ? 2                       // star
               : (g_targetCat == 6) ? 3                       // aircraft
               : (g_targetCat == 8) ? 4                       // balloon
+              : (g_targetCat == 9) ? 5                       // comet
               : 1;                                           // sun / moon / planet
     if (g_targetCat == 8) {                          // balloons: how many heard + link state
         d["blCount"] = Balloon::count();
@@ -191,6 +192,12 @@ void handleTargets() {
         Ephem::starAzEl(i, now, settings.lat, settings.lon, az, el);
         JsonObject o = st.add<JsonObject>();
         o["name"] = Ephem::starName(i); o["el"] = (int)el;
+    }
+    JsonArray cm = d["comets"].to<JsonArray>();
+    for (int i = 0; i < Ephem::cometCount(); i++) {
+        Ephem::cometAzEl(i, now, settings.lat, settings.lon, az, el, dk);
+        JsonObject o = cm.add<JsonObject>();
+        o["name"] = Ephem::cometName(i); o["el"] = (int)el; o["au"] = dk / 1.495978707e8;
     }
     Ephem::bodyAzEl(Ephem::SUN,  now, settings.lat, settings.lon, az, el, dk); d["sunEl"]  = (int)el;
     Ephem::bodyAzEl(Ephem::MOON, now, settings.lat, settings.lon, az, el, dk); d["moonEl"] = (int)el;

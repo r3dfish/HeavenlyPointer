@@ -63,7 +63,7 @@ static bool     s_idleRelaxed = false;
 // next-pass countdown). The rest point at one chosen object via the offline
 // ephemeris (Sun/Moon/planets/stars). Cycled on-screen: top-center tap changes
 // category, top-corner taps step next/prev within it.
-enum TargetCat : uint8_t { CAT_SAT_AUTO, CAT_SUN, CAT_MOON, CAT_PLANET, CAT_STAR, CAT_FAVORITE, CAT_AIRCRAFT, CAT_STARLINK, CAT_BALLOON, CAT_COUNT };
+enum TargetCat : uint8_t { CAT_SAT_AUTO, CAT_SUN, CAT_MOON, CAT_PLANET, CAT_STAR, CAT_FAVORITE, CAT_AIRCRAFT, CAT_STARLINK, CAT_BALLOON, CAT_COMET, CAT_COUNT };
 uint8_t g_targetCat = CAT_SAT_AUTO;        // extern in Status.h - the web picker writes it too
 int     g_targetIdx = 0;                   // index within the category (planet #, star #)
 
@@ -313,11 +313,13 @@ static Target ephemTarget(time_t now) {
         case CAT_STAR:   Ephem::starAzEl(g_targetIdx, now, settings.lat, settings.lon, az, el);
                          dk = Ephem::starDistanceLy(g_targetIdx) * KM_PER_LY;   // ly -> km
                          name = Ephem::starName(g_targetIdx); break;
+        case CAT_COMET:  Ephem::cometAzEl(g_targetIdx, now, settings.lat, settings.lon, az, el, dk);
+                         name = Ephem::cometName(g_targetIdx); break;
         default: return t;
     }
     strncpy(t.name, name, sizeof(t.name) - 1); t.name[sizeof(t.name) - 1] = 0;
     t.az = az; t.el = el; t.rangeKm = dk;
-    t.kind = (g_targetCat == CAT_STAR) ? 2 : 1;            // 1=body (has distance), 2=star
+    t.kind = (g_targetCat == CAT_STAR) ? 2 : (g_targetCat == CAT_COMET) ? 5 : 1;   // 1=body 2=star 5=comet
     t.valid = ServoHead::reachable((float)az, (float)el);   // reachable checks min-el + pan limits
     return t;
 }
@@ -333,6 +335,7 @@ static int targetCount() {
     switch (g_targetCat) {
         case CAT_PLANET:   return 7;                        // Mercury..Neptune
         case CAT_STAR:     return Ephem::starCount();
+        case CAT_COMET:    return Ephem::cometCount();
         case CAT_FAVORITE: return g_favN;
         case CAT_AIRCRAFT: return Aircraft::count() > 0 ? Aircraft::count() : 1;
         case CAT_BALLOON:  return Balloon::count()  > 0 ? Balloon::count()  : 1;
@@ -344,7 +347,7 @@ static const char* targetCatName(uint8_t c) {
                  case CAT_MOON: return "Moon"; case CAT_PLANET: return "Planets";
                  case CAT_STAR: return "Stars/DSO"; case CAT_FAVORITE: return "Favorites";
                  case CAT_AIRCRAFT: return "Aircraft"; case CAT_STARLINK: return "Starlink train";
-                 case CAT_BALLOON: return "Balloons";
+                 case CAT_BALLOON: return "Balloons"; case CAT_COMET: return "Comets";
                  default: return "Satellites"; }
 }
 // Make sure the Starlink train is ready when the user switches to it: load the
@@ -382,8 +385,9 @@ static int targetBestIndex() {
     double bestReachEl = -1e9, bestUpEl = -1e9;
     for (int i = 0; i < n; i++) {
         double az = 0, el = -90, dk = 0;
-        if (g_targetCat == CAT_PLANET)    Ephem::bodyAzEl((uint8_t)(Ephem::MERCURY + i), now, settings.lat, settings.lon, az, el, dk);
-        else if (g_targetCat == CAT_STAR) Ephem::starAzEl(i, now, settings.lat, settings.lon, az, el);
+        if (g_targetCat == CAT_PLANET)     Ephem::bodyAzEl((uint8_t)(Ephem::MERCURY + i), now, settings.lat, settings.lon, az, el, dk);
+        else if (g_targetCat == CAT_STAR)  Ephem::starAzEl(i, now, settings.lat, settings.lon, az, el);
+        else if (g_targetCat == CAT_COMET) Ephem::cometAzEl(i, now, settings.lat, settings.lon, az, el, dk);
         else return 0;
         if (el > bestUpEl) { bestUpEl = el; bestUp = i; }
         if (ServoHead::reachable((float)az, (float)el) && el > bestReachEl) { bestReachEl = el; bestReach = i; }
@@ -430,7 +434,7 @@ static void targetStep(int dir) {
 // Set the active target directly (used by the web picker). Clamps the index to
 // the category. Declared in Status.h.
 void setTarget(uint8_t cat, int idx) {
-    g_targetCat = (cat <= CAT_BALLOON) ? cat : CAT_SAT_AUTO;
+    g_targetCat = (cat <= CAT_COMET) ? cat : CAT_SAT_AUTO;
     int n = targetCount();
     g_targetIdx = (n > 0) ? ((idx % n) + n) % n : 0;
     if (g_targetCat == CAT_AIRCRAFT) Aircraft::autoSelect();   // web picked Aircraft: auto best-reachable
@@ -760,7 +764,7 @@ static void trackTick() {
                 g_status.name[sizeof(g_status.name) - 1] = 0;
                 g_status.az = t.az; g_status.el = t.el;
                 UI::drawTargetWait(targetCatName(g_targetCat), t.name,
-                                   (float)t.az, (float)t.el, (float)settings.minElevation, now, 0);
+                                   (float)t.az, (float)t.el, (float)settings.minElevation, now, t.kind);
             }
         }
         // Servo readout reflects the command just issued (aim or park).

@@ -524,6 +524,8 @@ void drawTracking(const Target& t, float pan, float tilt,
             row("DIST", ds, TFT_WHITE);
         } else if (t.kind == 2 && t.rangeKm > 0) {          // star/DSO: light-years
             row("DIST", fmtLy(t.rangeKm / KM_PER_LY), TFT_WHITE);
+        } else if (t.kind == 5 && t.rangeKm > 0) {          // comet: astronomical units
+            row("DIST", String(t.rangeKm / 1.495978707e8, 2) + " AU", TFT_WHITE);
         }
         bool isMoon = !strcmp(t.name, "Moon");
         bool isSun  = !strcmp(t.name, "Sun");
@@ -540,6 +542,9 @@ void drawTracking(const Target& t, float pan, float tilt,
             fmtHHMM(ri, a); fmtHHMM(se, c);
             sprintf(ml, "rise %s  set %s", a, c);
             g.setTextColor(TFT_LIGHTGREY, TFT_BLACK); g.drawString(ml, 6, 182);
+        } else if (t.kind == 5) {                            // comet
+            CelestialIcon::draw(g, CelestialIcon::COMET, 262, 64, 56);
+            label = "comet";
         } else {
             CelestialIcon::Type ct = CelestialIcon::classify(t.name);
             CelestialIcon::draw(g, ct, 262, 64, 56);
@@ -623,6 +628,7 @@ void drawTargetWait(const char* category, const char* name,
     Ephem::MoonPhase mp{};
     if (kind == 3)   CelestialIcon::draw(g, CelestialIcon::PLANE, 160, 52, 42);
     else if (kind == 4) CelestialIcon::draw(g, CelestialIcon::BALLOON, 160, 52, 42);
+    else if (kind == 5) CelestialIcon::draw(g, CelestialIcon::COMET, 160, 52, 42);
     else if (isMoon) { mp = Ephem::moonPhase(utc);
                        CelestialIcon::drawMoonPhase(g, 160, 52, 42, (float)mp.illum, mp.waxing); }
     else             CelestialIcon::draw(g, CelestialIcon::classify(name), 160, 52, 42);

@@ -56,6 +56,7 @@ small{color:var(--mut)}
     <div class=grid style=margin-top:8px>
       <div class=kv><span>Planet</span><select id=psel onchange=pick(3,this.value)></select></div>
       <div class=kv><span>Star / deep-sky</span><select id=ssel onchange=pick(4,this.value)></select></div>
+      <div class=kv><span>Comet</span><select id=csel onchange=pick(9,this.value)></select></div>
     </div>
     <div class=btns id=favrow style=margin-top:8px></div>
     <div style=margin-top:6px><small id=tgtnote style=color:var(--mut)>—</small></div>
@@ -268,12 +269,13 @@ async function refresh(){
       $('name').textContent='⚠ Servo stall'; $('name').className='big';
       $('visdot').style.background='#864'; $('vistext').textContent='servos relaxed — check calibration';
       ['az','el','rng','alt','vel','sub','servo'].forEach(k=>$(k).textContent='—');
-    }else if(s.kind===1||s.kind===2){
-      // celestial target (Sun / Moon / planet / star) - no alt/vel/sub-point
+    }else if(s.kind===1||s.kind===2||s.kind===5){
+      // celestial target (Sun / Moon / planet / star / comet) - no alt/vel/sub-point
       $('name').textContent=s.name; $('name').className='big acc';
       $('az').textContent=f1(s.az)+'°'; $('el').textContent=f1(s.el)+'°';
       if(s.kind===2){ const ly=s.rangeKm/9.4607e12;
         $('rng').textContent=(ly>=1e6?(ly/1e6).toFixed(2)+' M ly':(ly>=100?Math.round(ly):ly.toFixed(1))+' ly'); }
+      else if(s.kind===5) $('rng').textContent=(s.rangeKm/1.495978707e8).toFixed(2)+' AU';
       else $('rng').textContent=fmtMi(s.rangeKm);
       ['alt','vel','sub'].forEach(k=>$(k).textContent='—');
       $('servo').textContent=Math.round(s.pan)+'° / '+Math.round(s.tilt)+'°'+(s.inRange?'':' ⚠');
@@ -281,6 +283,7 @@ async function refresh(){
       if(s.tcat===1 && s.sunrise) st='☀ sunrise '+s.sunrise+' · sunset '+s.sunset+' · noon '+s.solarNoon;
       else if(s.tcat===2 && s.moonPhase) st='☾ '+s.moonPhase+' '+Math.round(s.moonIllum*100)+'% · rise '+s.moonrise+' set '+s.moonset;
       else if(s.kind===2) st='★ '+fmtMiBig(s.rangeKm*KM2MI)+' away';
+      else if(s.kind===5) st='☄ '+(s.rangeKm/1.495978707e8).toFixed(2)+' AU from Earth'+(s.tracking?' · pointing at it':'');
       else st = s.tracking ? 'pointing at it' : (s.el<0?'below the horizon':'out of the head’s reach');
       $('vistext').textContent=st;
       $('visdot').style.background=s.tracking?'var(--ok)':'#864';
@@ -349,7 +352,8 @@ async function refresh(){
     [0,1,2,6,7,8].forEach(c=>{const b=$('tb'+c); if(b) b.style.outline=(s.tcat===c)?'2px solid var(--acc)':'';});
     if(s.tcat===3 && $('psel').options.length) $('psel').value=s.tidx;
     if(s.tcat===4 && $('ssel').options.length) $('ssel').value=s.tidx;
-    const cats=['Satellites (auto)','Sun','Moon','Planet','Star / deep-sky','Favorite','Aircraft','Starlink train','Balloons'];
+    if(s.tcat===9 && $('csel') && $('csel').options.length) $('csel').value=s.tidx;
+    const cats=['Satellites (auto)','Sun','Moon','Planet','Star / deep-sky','Favorite','Aircraft','Starlink train','Balloons','Comet'];
     $('tgtnote').textContent='current: '+(cats[s.tcat]||'?')+(s.kind?(' — '+s.name):'');
     // Starlink train info line (only on that category)
     const sli=$('slinfo');
@@ -456,6 +460,7 @@ async function loadTargets(){
     const t=await (await fetch('/targets.json')).json();
     const opt=a=>a.map((o,i)=>`<option value=${i}>${o.name} (${o.el>=0?'↑':'↓'}${Math.abs(o.el)}°)</option>`).join('');
     $('psel').innerHTML=opt(t.planets); $('ssel').innerHTML=opt(t.stars);
+    if($('csel') && t.comets) $('csel').innerHTML=t.comets.map((o,i)=>`<option value=${i}>${o.name} (${o.el>=0?'↑':'↓'}${Math.abs(o.el)}° · ${(o.au||0).toFixed(1)}AU)</option>`).join('');
     $('favrow').innerHTML=(t.favorites||[]).map((n,i)=>`<button class=sec onclick=pick(5,${i})>★ ${n}</button>`).join('');
   }catch(e){}
 }

@@ -72,6 +72,7 @@ const char* typeName(Type t) {
         case CLUSTER:  return "star cluster";
         case PLANE:    return "aircraft";
         case BALLOON:  return "balloon";
+        case COMET:    return "comet";
         default:       return "star";
     }
 }
@@ -173,6 +174,17 @@ void draw(LovyanGFX& g, Type t, int cx, int cy, int s) {
             g.drawLine(cx, cy + k(0.20f), cx, cy + k(0.34f), 0x8410);        // string
             g.fillRect(cx - k(0.06f), cy + k(0.34f), k(0.12f), k(0.10f), pay); // payload box
             g.drawCircle(cx, cy - k(0.12f), k(0.30f), 0x8410);
+            break;
+        }
+        case COMET: {  // bright nucleus (lower-right) with a tail streaming up-left
+            uint16_t head = 0xCF3F, tail = 0x6D7E;
+            int hx = cx + k(0.22f), hy = cy + k(0.22f);                      // nucleus position
+            for (int t = 0; t < 3; ++t) {                                    // a few tail strands
+                float sp = 0.10f * (t - 1);
+                g.drawLine(hx, hy, cx - k(0.40f) + k(sp), cy - k(0.40f) - k(sp), tail);
+            }
+            g.fillCircle(hx, hy, k(0.13f), head);                            // coma
+            g.fillCircle(hx, hy, k(0.05f), C_WHITE);                         // nucleus
             break;
         }
         default: {  // STAR - a filled 5-point star

@@ -35,6 +35,12 @@ float       starDistanceLy(int i);   // catalog distance in light-years
 void        starAzEl(int i, time_t utc, double latDeg, double lonDeg,
                      double& azDeg, double& elDeg);
 
+// Comet catalog (orbital elements; positions solved from Kepler/Barker each tick).
+int         cometCount();
+const char* cometName(int i);
+void        cometAzEl(int i, time_t utc, double latDeg, double lonDeg,
+                      double& azDeg, double& elDeg, double& distKm);
+
 // Low-level: J2000 RA (degrees) / Dec (degrees) -> topocentric-ish az/el.
 void raDecToAzEl(double raDeg, double decDeg, time_t utc, double latDeg, double lonDeg,
                  double& azDeg, double& elDeg);

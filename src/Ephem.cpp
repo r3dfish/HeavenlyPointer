@@ -236,6 +236,76 @@ void starAzEl(int i, time_t utc, double latDeg, double lonDeg, double& azDeg, do
     raDecToAzEl(kFixed[i].raDeg, kFixed[i].decDeg, utc, latDeg, lonDeg, azDeg, elDeg);
 }
 
+// ---- comet catalog: orbital elements (MPC, snapshot 2026-06) ----------------
+//  T = perihelion time as a Schlyter day number; q AU; e; i/w/N degrees. Periodic
+//  comets have stable elements; positions are solved fresh from the orbit each tick.
+struct Comet { const char* name; double T; double q; double e; double i; double w; double N; };
+static const Comet kComets[] = {
+    { "1P/Halley",            22498.0397, 0.571138, 0.968019, 162.1810, 112.2429,  59.3431 },
+    { "2P/Encke",              9903.2289, 0.338653, 0.847302,  11.3480, 187.2848, 334.0195 },
+    { "8P/Tuttle",             7912.2686, 1.022924, 0.820751,  54.9788, 207.4792, 270.1876 },
+    { "12P/Pons-Brooks",       8878.1956, 0.781752, 0.954742,  74.1601, 199.0310, 255.8650 },
+    { "19P/Borrelly",         10573.5849, 1.308216, 0.637500,  29.3048, 352.0187,  74.2149 },
+    { "21P/Giacobini-Zinner",  9216.3510, 1.008086, 0.711142,  32.0676, 172.9367, 195.2791 },
+    { "67P/Churyumov-Gers.",  10327.5052, 1.212199, 0.649543,   3.8664,  22.2373,  36.2911 },
+    { "81P/Wild 2",           10727.7017, 1.593844, 0.538089,   3.2390,  41.5506, 136.1099 },
+    { "103P/Hartley 2",        8686.1284, 1.066847, 0.693127,  13.6003, 181.3349, 219.7643 },
+    { "Hale-Bopp",            -1006.9654, 0.922909, 0.994903,  89.7506, 130.7052, 281.7752 },
+};
+static const int kCometCount = sizeof(kComets) / sizeof(kComets[0]);
+
+int         cometCount()     { return kCometCount; }
+const char* cometName(int i) { return (i >= 0 && i < kCometCount) ? kComets[i].name : "?"; }
+
+// Robust eccentric anomaly (degrees) for high-e comet orbits.
+static double cometEccAnom(double Mdeg, double e) {
+    double M = rev(Mdeg) * DEG;                  // radians, [0,2pi)
+    double E = (e < 0.8) ? M : M_PI;             // good start for near-parabolic
+    for (int k = 0; k < 80; k++) {
+        double dE = (E - e * sin(E) - M) / (1.0 - e * cos(E));
+        E -= dE;
+        if (fabs(dE) < 1e-11) break;
+    }
+    return E * R2D;
+}
+
+void cometAzEl(int i, time_t utc, double latDeg, double lonDeg,
+               double& azDeg, double& elDeg, double& distKm) {
+    if (i < 0 || i >= kCometCount) { azDeg = 0; elDeg = -90; distKm = 0; return; }
+    const Comet& c = kComets[i];
+    double d = dayNum(utc), uth = utHours(utc);
+    double sRa, sDec, sAU, Ls, Msun, xs, ys, sLon;
+    sun(d, sRa, sDec, sAU, Ls, Msun, xs, ys, sLon);   // xs,ys = Sun's geocentric ecliptic (AU)
+    double ecl = 23.4393 - 3.563e-7 * d;
+    double dt = d - c.T;                              // days since perihelion
+    double v, r;
+    if (c.e < 1.0) {                                  // elliptical: Kepler
+        double a = c.q / (1.0 - c.e);
+        double M = 0.9856076686 * dt / pow(a, 1.5);   // mean anomaly (deg)
+        double E = cometEccAnom(M, c.e);
+        double xv = a * (cosd(E) - c.e);
+        double yv = a * sqrt(1.0 - c.e * c.e) * sind(E);
+        v = atan2d(yv, xv); r = sqrt(xv * xv + yv * yv);
+    } else {                                          // parabolic / near-parabolic: Barker
+        double W = 0.0364911624 * dt / (c.q * sqrt(c.q));
+        double G = W / 2.0;
+        double Y = cbrt(G + sqrt(G * G + 1.0));
+        double s = Y - 1.0 / Y;                       // tan(v/2)
+        v = 2.0 * atan(s) * R2D; r = c.q * (1.0 + s * s);
+    }
+    double xh = r * (cosd(c.N) * cosd(v + c.w) - sind(c.N) * sind(v + c.w) * cosd(c.i));
+    double yh = r * (sind(c.N) * cosd(v + c.w) + cosd(c.N) * sind(v + c.w) * cosd(c.i));
+    double zh = r * (sind(v + c.w) * sind(c.i));
+    double xg = xh + xs, yg = yh + ys, zg = zh;       // heliocentric -> geocentric ecliptic
+    double xe = xg;
+    double ye = yg * cosd(ecl) - zg * sind(ecl);
+    double ze = yg * sind(ecl) + zg * cosd(ecl);
+    double ra  = rev(atan2d(ye, xe));
+    double dec = atan2d(ze, sqrt(xe * xe + ye * ye));
+    distKm = sqrt(xg * xg + yg * yg + zg * zg) * AU_KM;
+    horizon(ra, dec, Ls, uth, latDeg, lonDeg, 0.0, azDeg, elDeg);
+}
+
 // ---- Sun & Moon time-bound data --------------------------------------------
 static const char* phaseName(double age) {
     if (age < 22.5 || age >= 337.5) return "New Moon";
