@@ -56,11 +56,12 @@ small{color:var(--mut)}
     <details style=margin-top:8px>
       <summary style="cursor:pointer;color:var(--acc)">&#9998; Edit favorites</summary>
       <div id=faveditor style=margin-top:8px></div>
+      <datalist id=satlist></datalist>
       <div class=btns style=margin-top:6px>
         <button class=sec onclick=addFav()>+ Add</button>
         <button onclick=saveFavs()>Save favorites</button>
       </div>
-      <small style=color:var(--mut)>“Match” = a unique part of the satellite's catalog name (e.g. <b>ZARYA</b> for the ISS); it must be present in your loaded TLE group.</small>
+      <small style=color:var(--mut)>Pick a satellite from the dropdown (it lists your loaded catalog) — or type a unique part of a name. Label is optional. Only satellites in your loaded TLE group can be tracked.</small>
     </details>
   </div>
 
@@ -343,16 +344,22 @@ function renderFavs(){
   e.innerHTML=favList.map((f,i)=>
     `<div style="display:flex;gap:6px;margin-bottom:6px">
        <input value="${(f.name||'').replace(/"/g,'&quot;')}" oninput="favList[${i}].name=this.value" placeholder=Label style=flex:1>
-       <input value="${(f.match||'').replace(/"/g,'&quot;')}" oninput="favList[${i}].match=this.value" placeholder="matches name…" style=flex:1>
+       <input value="${(f.match||'').replace(/"/g,'&quot;')}" oninput="favList[${i}].match=this.value" placeholder="pick a satellite…" list=satlist style=flex:2>
        <button class=sec onclick="favList.splice(${i},1);renderFavs()">✕</button>
      </div>`).join('');
 }
 function addFav(){ favList.push({name:'',match:''}); renderFavs(); }
 async function saveFavs(){
-  const s=favList.filter(f=>(f.match||'').trim()).map(f=>(((f.name||'').trim()||f.match.trim())+'|'+f.match.trim())).join(';');
+  const s=favList.filter(f=>(f.match||'').trim()).map(f=>{const m=f.match.trim();
+    return (((f.name||'').trim()||m.split(' (')[0])+'|'+m);}).join(';');
   const b=new URLSearchParams(); b.append('favs',s);
   await fetch('/config',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b});
   setTimeout(()=>{loadCfg();loadTargets();refresh();},400);
+}
+async function loadSats(){
+  try{ const d=await (await fetch('/sats.json')).json();
+    $('satlist').innerHTML=(d.sats||[]).map(n=>`<option value="${(n||'').replace(/"/g,'&quot;')}">`).join('');
+  }catch(e){}
 }
 function hsrcChange(){ const auto=$('hsrc').value==='1';
   $('autohead').style.display=auto?'block':'none'; $('manualhead').style.display=auto?'none':'block'; }
@@ -383,6 +390,6 @@ async function loadTargets(){
     $('favrow').innerHTML=(t.favorites||[]).map((n,i)=>`<button class=sec onclick=pick(5,${i})>★ ${n}</button>`).join('');
   }catch(e){}
 }
-loadCfg(); loadTargets(); refresh(); setInterval(refresh,1500); setInterval(loadTargets,60000);
+loadCfg(); loadTargets(); loadSats(); refresh(); setInterval(refresh,1500); setInterval(loadTargets,60000);
 </script>
 </body></html>)HTML";

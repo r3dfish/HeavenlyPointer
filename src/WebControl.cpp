@@ -179,6 +179,16 @@ void handleTargets() {
     sendJson(200, out);
 }
 
+// ---- GET /sats.json : the loaded satellite names (for the favorites picker) --
+void handleSats() {
+    JsonDocument d;
+    JsonArray a = d["sats"].to<JsonArray>();
+    int n = Sky::count();
+    for (int i = 0; i < n; i++) a.add(Sky::nameAt(i));
+    String out; serializeJson(d, out);
+    sendJson(200, out);
+}
+
 // ---- GET /config.json : current saved configuration -----------------------
 void handleConfigJson() {
     JsonDocument d;
@@ -391,6 +401,7 @@ void begin() {
     server.on("/favicon.ico", HTTP_GET,  handleFavicon);   // serve the SVG here too
     server.on("/status.json", HTTP_GET,  handleStatus);
     server.on("/targets.json",HTTP_GET,  handleTargets);
+    server.on("/sats.json",   HTTP_GET,  handleSats);
     server.on("/config.json", HTTP_GET,  handleConfigJson);
     server.on("/config",      HTTP_POST, handleConfigPost);
     server.on("/action",      HTTP_POST, handleAction);

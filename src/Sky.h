@@ -25,6 +25,7 @@ namespace Sky {
     // Read the TLE catalog from flash into memory. Returns satellite count.
     int  load();
     int  count();
+    const char* nameAt(int i);   // name of loaded satellite i (for the web picker)
 
     // Observer location for look-angle computation.
     void setSite(double latDeg, double lonDeg, double altM);

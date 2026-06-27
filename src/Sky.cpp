@@ -36,6 +36,7 @@ static constexpr double MU_EARTH = 398600.4418;   // km^3/s^2
 static constexpr double RE_EARTH = 6378.137;      // km
 
 int count() { return s_count; }
+const char* nameAt(int i) { return (i >= 0 && i < s_count) ? s_cat[i].name : ""; }
 
 void setSite(double latDeg, double lonDeg, double altM) {
     s_lat = latDeg; s_lon = lonDeg; s_altM = altM;
