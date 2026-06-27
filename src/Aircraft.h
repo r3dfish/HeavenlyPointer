@@ -30,5 +30,6 @@ namespace Aircraft {
     // Look-angle Target for the currently-followed plane, dead-reckoned to nowMs
     // (millis()) in both position AND altitude. valid = head can point at it now.
     Target current(uint32_t nowMs);
-    void   selectStep(int dir);             // browse to the next(+1)/prev(-1) plane
+    void   selectStep(int dir);             // browse to the next(+1)/prev(-1) plane (manual)
+    void   autoSelect();                    // resume automatic best-reachable selection
 }

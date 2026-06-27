@@ -76,11 +76,13 @@ device docs: <https://docs.m5stack.com/en/StackChan>.
   web UI** so you can curate your own list.
 - **Live aircraft (ADS-B)** — point the head at **planes flying overhead**, pulled from
   a free online feed ([airplanes.live](https://airplanes.live)). It locks onto the most
-  overhead aircraft and **stays with that same plane** across refreshes (browse the rest
-  with prev/next), showing its **callsign, altitude, ground speed and distance**, and
-  **dead-reckons** position *and* altitude between fetches so the head tracks smoothly
-  and the readouts evolve as it climbs/descends. The **search radius is web-adjustable** —
-  tighten it near a busy airport, widen it out in the country. Online-only (needs WiFi).
+  overhead aircraft **the head can actually point at** — so it's aiming at a plane whenever
+  one is in reach instead of sitting idle on one behind the head — and **stays with that
+  same plane** across refreshes (browse the rest with prev/next), showing its **callsign,
+  altitude, ground speed and distance**. It **dead-reckons** position *and* altitude
+  between fetches so the head tracks smoothly and the readouts evolve as it climbs/descends.
+  The **search radius is web-adjustable** — tighten it near a busy airport, widen it out in
+  the country. Online-only (needs WiFi).
 - **Sun page** — today's **sunrise / sunset / solar noon** + day length.
 - **Moon page** — the **phase** name and **% illuminated** with a **phase-accurate Moon
   icon**, plus **moonrise / moonset**.

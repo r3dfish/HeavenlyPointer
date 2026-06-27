@@ -370,6 +370,7 @@ static int targetBestIndex() {
 static void targetCycleCategory() {
     g_targetCat = (uint8_t)((g_targetCat + 1) % CAT_COUNT);
     g_targetIdx = targetBestIndex();
+    if (g_targetCat == CAT_AIRCRAFT) Aircraft::autoSelect();   // fresh entry: auto best-reachable
     applyTargetFilter();
     s_idleSince = 0;                                        // re-home for the new target
     s_forceRedraw = true;
@@ -396,6 +397,7 @@ void setTarget(uint8_t cat, int idx) {
     g_targetCat = (cat <= CAT_AIRCRAFT) ? cat : CAT_SAT_AUTO;
     int n = targetCount();
     g_targetIdx = (n > 0) ? ((idx % n) + n) % n : 0;
+    if (g_targetCat == CAT_AIRCRAFT) Aircraft::autoSelect();   // web picked Aircraft: auto best-reachable
     applyTargetFilter();
     s_idleSince   = 0;
     s_forceRedraw = true;
@@ -424,12 +426,15 @@ static Target aircraftTick(uint32_t ms) {
         // rather than a visible head/screen disruption - tracking stays on the
         // SAME plane across fetches (sticky), so the HUD + head don't jump.
         M5StackChan.showRgbColor(90, 0, 0);
-        Aircraft::refresh();
-        lastFetch = ms;
+        int r = Aircraft::refresh();
+        // Only hold the 10s throttle on success; on failure retry in ~2s instead of
+        // presenting up-to-10s-stale dead-reckoned planes as live telemetry.
+        lastFetch = (r >= 0) ? ms : (ms >= 8000UL ? ms - 8000UL : 0);
         s_lastLed = -1;                            // RGB-bar logic restores green/red next tick
     }
+    Target t = Aircraft::current(ms);              // may live-reselect to a pointable plane
     g_targetIdx = Aircraft::currentIndex();        // keep the web picker's index in sync
-    return Aircraft::current(ms);
+    return t;
 }
 
 // One tracking iteration (called continuously while in ST_TRACK).

@@ -28,12 +28,14 @@ struct Plane {
     double gsKms;             // ground speed (km/s) - horizontal dead-reckoning
     double baroKms;           // vertical rate (km/s, +up) - altitude dead-reckoning
     double track;             // heading (deg)
+    double az;                // azimuth at fetch time (for reach test)
     double el;                // elevation at fetch time (ranking key)
 };
 Plane    g_planes[MAX_PLANES];
 int      g_count = 0;
 char     s_selHex[8] = "";    // ID of the plane we're following (sticky across fetches)
 int      s_selIdx = 0;
+bool     s_manual = false;    // true once the user browses (prev/next) - respect their pick
 double   s_lat = 0, s_lon = 0, s_altKm = 0;
 int      s_radiusNm = AIRCRAFT_RADIUS_NM;
 uint32_t s_fetchMs = 0;
@@ -72,7 +74,7 @@ void moveAlong(double lat, double lon, double distKm, double brg, double& lat2, 
 }
 
 // Insert a plane keeping g_planes sorted by elevation (descending), top MAX.
-void insertPlane(JsonObject a, double lat, double lon, double altKm, double el) {
+void insertPlane(JsonObject a, double lat, double lon, double altKm, double az, double el) {
     int j;
     if (g_count < MAX_PLANES)               j = g_count++;
     else if (el > g_planes[g_count - 1].el) j = g_count - 1;   // bump the lowest
@@ -88,7 +90,7 @@ void insertPlane(JsonObject a, double lat, double lon, double altKm, double el) 
     p.gsKms   = ((double)(a["gs"] | 0.0)) * KT2KMS;
     p.baroKms = ((double)(a["baro_rate"] | 0.0)) * FPM2KMS;
     p.track   = a["track"] | 0.0;
-    p.el = el;
+    p.az = az; p.el = el;
     while (j > 0 && g_planes[j].el > g_planes[j - 1].el) {       // bubble up
         Plane tmp = g_planes[j]; g_planes[j] = g_planes[j - 1]; g_planes[j - 1] = tmp; j--;
     }
@@ -118,6 +120,41 @@ Target updatePlane(int i, uint32_t nowMs) {
     return t;
 }
 
+bool reachable(const Plane& p) { return ServoHead::reachable((float)p.az, (float)p.el); }
+
+// Choose which plane to follow after a refresh. Priority:
+//   1. a manual pick (prev/next) - respected while that plane is still in the list;
+//   2. otherwise PREFER a plane the head can actually point at: stay on the current
+//      one while it stays reachable (no hopping), else switch to the highest-elevation
+//      reachable plane (list is sorted by elevation, so the first reachable is it);
+//   3. only when NOTHING is reachable, fall back to keeping the current plane (so the
+//      HUD still shows it "out of reach"), or the most-overhead one.
+// This keeps the head pointed at planes whenever any are within reach.
+void selectAfterRefresh() {
+    if (g_count == 0) { s_selIdx = 0; s_selHex[0] = 0; return; }
+
+    int cur = -1;                                  // current sticky plane's new index
+    if (s_selHex[0])
+        for (int i = 0; i < g_count; ++i)
+            if (!strcmp(g_planes[i].hex, s_selHex)) { cur = i; break; }
+
+    if (s_manual) {                                // user browsed: honour it while it lasts
+        if (cur >= 0) { s_selIdx = cur; return; }
+        s_manual = false;                          // their plane left the area -> resume auto
+    }
+
+    int bestReach = -1;                            // highest-elevation reachable plane
+    for (int i = 0; i < g_count; ++i)
+        if (reachable(g_planes[i])) { bestReach = i; break; }
+
+    if (cur >= 0 && reachable(g_planes[cur])) s_selIdx = cur;        // still pointable: stay put
+    else if (bestReach >= 0)                  s_selIdx = bestReach;  // switch to a pointable plane
+    else if (cur >= 0)                        s_selIdx = cur;        // none pointable: keep current
+    else                                      s_selIdx = 0;          // else the most-overhead
+
+    strncpy(s_selHex, g_planes[s_selIdx].hex, sizeof(s_selHex));
+}
+
 }  // anonymous namespace
 
 void setSite(double lat, double lon, double altM) { s_lat = lat; s_lon = lon; s_altKm = altM / 1000.0; }
@@ -127,14 +164,37 @@ int  currentIndex() { return s_selIdx; }
 int  lastCode() { return s_lastCode; }
 const char* nameAt(int i) { return (i >= 0 && i < g_count) ? g_planes[i].flight : "?"; }
 
-// Browse to the next/prev plane (by elevation order) - sticks to that one.
+// Browse to the next/prev plane (by elevation order) - sticks to that one, and
+// marks the selection manual so auto-reselect won't override the user's choice.
 void selectStep(int dir) {
     if (g_count <= 0) return;
+    s_manual = true;
     s_selIdx = (((s_selIdx + dir) % g_count) + g_count) % g_count;
     strncpy(s_selHex, g_planes[s_selIdx].hex, sizeof(s_selHex));
 }
 
-Target current(uint32_t nowMs) { return updatePlane(s_selIdx, nowMs); }
+// Drop back to automatic "best reachable" selection (called when (re)entering the
+// aircraft category, so a stale manual pick from earlier doesn't stick). Re-pick
+// straight away from the current list instead of waiting for the next fetch.
+void autoSelect() { s_manual = false; selectAfterRefresh(); }
+
+Target current(uint32_t nowMs) {
+    Target cur = updatePlane(s_selIdx, nowMs);          // invalid Target if there are no planes
+    if (s_manual || cur.valid) return cur;              // honour manual; stay while pointable (no hop)
+    // The current plane isn't pointable RIGHT NOW (it dead-reckoned out of reach). Switch to
+    // the highest-elevation plane the head can point at this instant - evaluated on LIVE
+    // dead-reckoned angles, not the 10s-old fetch snapshot - so we keep aiming at planes as
+    // they move in and out of reach between fetches.
+    for (int i = 0; i < g_count; ++i) {
+        Target t = updatePlane(i, nowMs);
+        if (t.valid) {
+            s_selIdx = i;
+            strncpy(s_selHex, g_planes[i].hex, sizeof(s_selHex));
+            return t;
+        }
+    }
+    return cur;                                         // nothing pointable: keep showing current
+}
 
 int refresh() {
     if (WiFi.status() != WL_CONNECTED) { s_lastCode = -100; return -1; }
@@ -179,20 +239,10 @@ int refresh() {
         if (!alt.is<int>() && !alt.is<float>()) continue;          // skip "ground"
         double lat = a["lat"], lon = a["lon"], altKm = ((double)alt) * FT2KM;
         double az, el, slant; lookAngle(lat, lon, altKm, az, el, slant);
-        insertPlane(a, lat, lon, altKm, el);
+        insertPlane(a, lat, lon, altKm, az, el);
     }
     s_fetchMs = millis();
-
-    // Keep following the same aircraft across fetches (so the head + HUD don't
-    // jump to a different plane when the ranking shuffles). If it's gone, fall
-    // back to the most-overhead one.
-    s_selIdx = 0;
-    if (s_selHex[0]) {
-        for (int i = 0; i < g_count; ++i)
-            if (!strcmp(g_planes[i].hex, s_selHex)) { s_selIdx = i; break; }
-    }
-    if (g_count > 0) strncpy(s_selHex, g_planes[s_selIdx].hex, sizeof(s_selHex));
-    else             s_selHex[0] = 0;
+    selectAfterRefresh();      // sticky + prefer a plane the head can actually point at
     return g_count;
 }
 
