@@ -1,0 +1,235 @@
+// ============================================================================
+//  Ephem.cpp  -  see Ephem.h. Schlyter's algorithm (paulschlyter.org).
+// ============================================================================
+#include "Ephem.h"
+#include <math.h>
+
+namespace Ephem {
+
+static const double DEG  = M_PI / 180.0;
+static const double R2D  = 180.0 / M_PI;
+static const double AU_KM = 149597870.7;     // 1 astronomical unit, km
+static const double ER_KM = 6371.0;          // 1 Earth radius (mean), km
+
+// ---- degree-based trig helpers --------------------------------------------
+static double rev(double x)     { x = fmod(x, 360.0); return x < 0 ? x + 360.0 : x; }
+static double sind(double x)     { return sin(x * DEG); }
+static double cosd(double x)     { return cos(x * DEG); }
+static double tand(double x)     { return tan(x * DEG); }
+static double asind(double x)    { return asin(x) * R2D; }
+static double atan2d(double y, double x) { return atan2(y, x) * R2D; }
+
+// Schlyter day number: epoch 2000 Jan 0.0 TDT = JD 2451543.5. Includes the UT
+// fraction.  JD = utc/86400 + 2440587.5  ->  d = JD - 2451543.5.
+static double dayNum(time_t utc) { return (double)utc / 86400.0 - 10956.0; }
+static double utHours(time_t utc) { long s = (long)(utc % 86400L); if (s < 0) s += 86400; return s / 3600.0; }
+
+// Eccentric anomaly (degrees) from mean anomaly M and eccentricity e (Kepler).
+static double eccAnom(double M, double e) {
+    double E = M + R2D * e * sind(M) * (1.0 + e * cosd(M));
+    for (int k = 0; k < 3; k++) {                // a few Newton steps (enough even for the Moon)
+        double dE = (E - R2D * e * sind(E) - M) / (1.0 - e * cosd(E));
+        E -= dE;
+        if (fabs(dE) < 1e-6) break;
+    }
+    return E;
+}
+
+// ---- the Sun: geocentric. Also yields Ls (mean longitude, for sidereal time),
+//      Msun (mean anomaly, for the Moon's perturbations) and the geocentric
+//      ecliptic rectangle xs,ys (AU, for the planets' geocentric conversion). --
+static void sun(double d, double& raDeg, double& decDeg, double& distAU,
+                double& Ls, double& Msun, double& xs, double& ys) {
+    double w   = 282.9404 + 4.70935e-5 * d;
+    double e   = 0.016709 - 1.151e-9 * d;
+    double M   = rev(356.0470 + 0.9856002585 * d);
+    double ecl = 23.4393 - 3.563e-7 * d;
+    double E   = eccAnom(M, e);
+    double xv  = cosd(E) - e;
+    double yv  = sqrt(1.0 - e * e) * sind(E);
+    double v   = atan2d(yv, xv);
+    double r   = sqrt(xv * xv + yv * yv);
+    double lon = rev(v + w);
+    Msun = M; Ls = rev(M + w);
+    xs = r * cosd(lon); ys = r * sind(lon);
+    double xe = xs, ye = ys * cosd(ecl), ze = ys * sind(ecl);
+    raDeg = rev(atan2d(ye, xe));
+    decDeg = atan2d(ze, sqrt(xe * xe + ye * ye));
+    distAU = r;
+}
+
+// ---- planet orbital elements (linear in day number d) ----------------------
+struct Elem { double N, i, w, a, e, M; };
+static Elem planetElem(uint8_t body, double d) {
+    switch (body) {
+        case MERCURY: return { rev(48.3313 + 3.24587e-5 * d), 7.0047 + 5.00e-8 * d, 29.1241 + 1.01444e-5 * d, 0.387098, 0.205635 + 5.59e-10 * d, rev(168.6562 + 4.0923344368 * d) };
+        case VENUS:   return { rev(76.6799 + 2.46590e-5 * d), 3.3946 + 2.75e-8 * d, 54.8910 + 1.38374e-5 * d, 0.723330, 0.006773 - 1.302e-9 * d, rev(48.0052 + 1.6021302244 * d) };
+        case MARS:    return { rev(49.5574 + 2.11081e-5 * d), 1.8497 - 1.78e-8 * d, 286.5016 + 2.92961e-5 * d, 1.523688, 0.093405 + 2.516e-9 * d, rev(18.6021 + 0.5240207766 * d) };
+        case JUPITER: return { rev(100.4542 + 2.76854e-5 * d), 1.3030 - 1.557e-7 * d, 273.8777 + 1.64505e-5 * d, 5.20256, 0.048498 + 4.469e-9 * d, rev(19.8950 + 0.0830853001 * d) };
+        case SATURN:  return { rev(113.6634 + 2.38980e-5 * d), 2.4886 - 1.081e-7 * d, 339.3939 + 2.97661e-5 * d, 9.55475, 0.055546 - 9.499e-9 * d, rev(316.9670 + 0.0334442282 * d) };
+        case URANUS:  return { rev(74.0005 + 1.3978e-5 * d), 0.7733 + 1.9e-8 * d, 96.6612 + 3.0565e-5 * d, 19.18171 - 1.55e-8 * d, 0.047318 + 7.45e-9 * d, rev(142.5905 + 0.011725806 * d) };
+        default:      return { rev(131.7806 + 3.0173e-5 * d), 1.7700 - 2.55e-7 * d, 272.8461 - 6.027e-6 * d, 30.05826 + 3.313e-8 * d, 0.008606 + 2.15e-9 * d, rev(260.2471 + 0.005995147 * d) }; // NEPTUNE
+    }
+}
+
+static void planet(uint8_t body, double d, double xs, double ys,
+                   double& raDeg, double& decDeg, double& distAU) {
+    Elem o = planetElem(body, d);
+    double ecl = 23.4393 - 3.563e-7 * d;
+    double E = eccAnom(o.M, o.e);
+    double xv = o.a * (cosd(E) - o.e);
+    double yv = o.a * sqrt(1.0 - o.e * o.e) * sind(E);
+    double v = rev(atan2d(yv, xv));
+    double r = sqrt(xv * xv + yv * yv);
+    double xh = r * (cosd(o.N) * cosd(v + o.w) - sind(o.N) * sind(v + o.w) * cosd(o.i));
+    double yh = r * (sind(o.N) * cosd(v + o.w) + cosd(o.N) * sind(v + o.w) * cosd(o.i));
+    double zh = r * (sind(v + o.w) * sind(o.i));
+    double xg = xh + xs, yg = yh + ys, zg = zh;           // heliocentric -> geocentric ecliptic
+    double xe = xg;
+    double ye = yg * cosd(ecl) - zg * sind(ecl);
+    double ze = yg * sind(ecl) + zg * cosd(ecl);
+    raDeg = rev(atan2d(ye, xe));
+    decDeg = atan2d(ze, sqrt(xe * xe + ye * ye));
+    distAU = sqrt(xg * xg + yg * yg + zg * zg);
+}
+
+// ---- the Moon: geocentric, with the main perturbations -> ~few-arcmin. ------
+//      Returns geocentric RA/Dec (deg), distance (Earth radii), and the horizon
+//      parallax (deg) used for the topocentric correction in raDecToAzEl().
+static void moon(double d, double Ls, double Msun,
+                 double& raDeg, double& decDeg, double& distER, double& parallaxDeg) {
+    double N = rev(125.1228 - 0.0529538083 * d);
+    double i = 5.1454;
+    double w = rev(318.0634 + 0.1643573223 * d);
+    double a = 60.2666;
+    double e = 0.054900;
+    double M = rev(115.3654 + 13.0649929509 * d);
+    double ecl = 23.4393 - 3.563e-7 * d;
+    double E = eccAnom(M, e);
+    double xv = a * (cosd(E) - e);
+    double yv = a * sqrt(1.0 - e * e) * sind(E);
+    double v = rev(atan2d(yv, xv));
+    double r = sqrt(xv * xv + yv * yv);
+    double xh = r * (cosd(N) * cosd(v + w) - sind(N) * sind(v + w) * cosd(i));
+    double yh = r * (sind(N) * cosd(v + w) + cosd(N) * sind(v + w) * cosd(i));
+    double zh = r * (sind(v + w) * sind(i));
+    double lon = rev(atan2d(yh, xh));
+    double lat = atan2d(zh, sqrt(xh * xh + yh * yh));
+    // perturbations (degrees)
+    double Lm = rev(N + w + M);          // Moon's mean longitude
+    double D  = rev(Lm - Ls);            // mean elongation
+    double F  = rev(Lm - N);             // argument of latitude
+    double Mm = M, Ms = Msun;
+    lon += -1.274 * sind(Mm - 2 * D) + 0.658 * sind(2 * D) - 0.186 * sind(Ms)
+         - 0.059 * sind(2 * Mm - 2 * D) - 0.057 * sind(Mm - 2 * D + Ms) + 0.053 * sind(Mm + 2 * D)
+         + 0.046 * sind(2 * D - Ms) + 0.041 * sind(Mm - Ms) - 0.035 * sind(D)
+         - 0.031 * sind(Mm + Ms) - 0.015 * sind(2 * F - 2 * D) + 0.011 * sind(Mm - 4 * D);
+    lat += -0.173 * sind(F - 2 * D) - 0.055 * sind(Mm - F - 2 * D) - 0.046 * sind(Mm + F - 2 * D)
+         + 0.033 * sind(F + 2 * D) + 0.017 * sind(2 * Mm + F);
+    r += -0.58 * cosd(Mm - 2 * D) - 0.46 * cosd(2 * D);
+    // ecliptic -> equatorial
+    double xec = r * cosd(lat) * cosd(lon);
+    double yec = r * cosd(lat) * sind(lon);
+    double zec = r * sind(lat);
+    double xe = xec;
+    double ye = yec * cosd(ecl) - zec * sind(ecl);
+    double ze = yec * sind(ecl) + zec * cosd(ecl);
+    raDeg = rev(atan2d(ye, xe));
+    decDeg = atan2d(ze, sqrt(xe * xe + ye * ye));
+    distER = r;
+    parallaxDeg = asind(1.0 / r);        // ~0.95 deg
+}
+
+// ---- sidereal time + horizon transform (with optional Moon parallax) -------
+//      Ls (Sun mean longitude) sets GMST0; valid for any object that tick.
+static void horizon(double raDeg, double decDeg, double Ls, double uth,
+                    double latDeg, double lonDeg, double parallaxDeg,
+                    double& azDeg, double& elDeg) {
+    double GMST0 = rev(Ls + 180.0);
+    double LST   = rev(GMST0 + uth * 15.0 + lonDeg);
+    double HA    = rev(LST - raDeg);
+    if (parallaxDeg > 0.0) {                              // topocentric shift (Moon)
+        double gclat = latDeg - 0.1924 * sind(2 * latDeg);
+        double rho   = 0.99833 + 0.00167 * cosd(2 * latDeg);
+        double g     = atan2d(tand(gclat), cosd(HA));
+        double topRA  = raDeg  - parallaxDeg * rho * cosd(gclat) * sind(HA) / cosd(decDeg);
+        double topDec = decDeg - parallaxDeg * rho * sind(gclat) * sind(g - decDeg) / sind(g);
+        raDeg = topRA; decDeg = topDec;
+        HA = rev(LST - raDeg);
+    }
+    double x = cosd(HA) * cosd(decDeg);
+    double y = sind(HA) * cosd(decDeg);
+    double z = sind(decDeg);
+    double xhor = x * sind(latDeg) - z * cosd(latDeg);
+    double yhor = y;
+    double zhor = x * cosd(latDeg) + z * sind(latDeg);
+    azDeg = rev(atan2d(yhor, xhor) + 180.0);             // 0=N, 90=E
+    elDeg = asind(zhor);
+}
+
+// ===========================================================================
+//  Public API
+// ===========================================================================
+static const char* kBodyNames[BODY_COUNT] = {
+    "Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"
+};
+const char* bodyName(uint8_t b) { return b < BODY_COUNT ? kBodyNames[b] : "?"; }
+
+void bodyAzEl(uint8_t body, time_t utc, double latDeg, double lonDeg,
+              double& azDeg, double& elDeg, double& distKm) {
+    double d = dayNum(utc), uth = utHours(utc);
+    double sRa, sDec, sAU, Ls, Msun, xs, ys;
+    sun(d, sRa, sDec, sAU, Ls, Msun, xs, ys);
+
+    double ra, dec, par = 0.0;
+    if (body == SUN) {
+        ra = sRa; dec = sDec; distKm = sAU * AU_KM;
+    } else if (body == MOON) {
+        double er; moon(d, Ls, Msun, ra, dec, er, par); distKm = er * ER_KM;
+    } else {
+        double au; planet(body, d, xs, ys, ra, dec, au); distKm = au * AU_KM;
+    }
+    horizon(ra, dec, Ls, uth, latDeg, lonDeg, par, azDeg, elDeg);
+}
+
+// ---- fixed catalog: bright stars + deep-sky objects (J2000) ----------------
+struct Fixed { const char* name; float raDeg; float decDeg; };
+static const Fixed kFixed[] = {
+    // Bright stars
+    { "Sirius",      101.287f, -16.716f }, { "Canopus",      95.988f, -52.696f },
+    { "Arcturus",    213.915f,  19.182f }, { "Vega",        279.234f,  38.784f },
+    { "Capella",      79.172f,  45.998f }, { "Rigel",        78.634f,  -8.202f },
+    { "Procyon",     114.825f,   5.225f }, { "Betelgeuse",   88.793f,   7.407f },
+    { "Altair",      297.696f,   8.868f }, { "Aldebaran",    68.980f,  16.509f },
+    { "Antares",     247.352f, -26.432f }, { "Spica",       201.298f, -11.161f },
+    { "Pollux",      116.329f,  28.026f }, { "Fomalhaut",   344.413f, -29.622f },
+    { "Deneb",       310.358f,  45.280f }, { "Regulus",     152.093f,  11.967f },
+    { "Castor",      113.650f,  31.888f }, { "Polaris",      37.954f,  89.264f },
+    { "Bellatrix",    81.283f,   6.350f }, { "Mizar",       200.981f,  54.925f },
+    // Deep-sky (Messier)
+    { "M31 Andromeda", 10.685f,  41.269f }, { "M42 Orion Neb", 83.822f,  -5.391f },
+    { "M45 Pleiades",  56.750f,  24.117f }, { "M44 Beehive",  130.100f,  19.667f },
+    { "M13 Hercules", 250.423f,  36.460f }, { "M57 Ring Neb", 283.396f,  33.029f },
+    { "M27 Dumbbell", 299.901f,  22.721f }, { "M81 Bode",     148.888f,  69.065f },
+    { "M51 Whirlpool",202.470f,  47.195f }, { "M8 Lagoon",    270.900f, -24.383f },
+    { "M104 Sombrero",189.998f, -11.623f }, { "M7 Ptolemy",   268.450f, -34.793f },
+};
+static const int kFixedCount = sizeof(kFixed) / sizeof(kFixed[0]);
+
+int         starCount()       { return kFixedCount; }
+const char* starName(int i)   { return (i >= 0 && i < kFixedCount) ? kFixed[i].name : "?"; }
+
+void raDecToAzEl(double raDeg, double decDeg, time_t utc, double latDeg, double lonDeg,
+                 double& azDeg, double& elDeg) {
+    double d = dayNum(utc), uth = utHours(utc);
+    double sRa, sDec, sAU, Ls, Msun, xs, ys;
+    sun(d, sRa, sDec, sAU, Ls, Msun, xs, ys);
+    horizon(raDeg, decDeg, Ls, uth, latDeg, lonDeg, 0.0, azDeg, elDeg);
+}
+
+void starAzEl(int i, time_t utc, double latDeg, double lonDeg, double& azDeg, double& elDeg) {
+    if (i < 0 || i >= kFixedCount) { azDeg = 0; elDeg = -90; return; }
+    raDecToAzEl(kFixed[i].raDeg, kFixed[i].decDeg, utc, latDeg, lonDeg, azDeg, elDeg);
+}
+
+}  // namespace Ephem
