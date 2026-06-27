@@ -265,7 +265,9 @@ static Target ephemTarget(time_t now) {
         case CAT_MOON:   Ephem::bodyAzEl(Ephem::MOON, now, settings.lat, settings.lon, az, el, dk); name = "Moon"; break;
         case CAT_PLANET: { uint8_t b = Ephem::MERCURY + (uint8_t)g_targetIdx;
                            Ephem::bodyAzEl(b, now, settings.lat, settings.lon, az, el, dk); name = Ephem::bodyName(b); break; }
-        case CAT_STAR:   Ephem::starAzEl(g_targetIdx, now, settings.lat, settings.lon, az, el);     name = Ephem::starName(g_targetIdx); break;
+        case CAT_STAR:   Ephem::starAzEl(g_targetIdx, now, settings.lat, settings.lon, az, el);
+                         dk = Ephem::starDistanceLy(g_targetIdx) * KM_PER_LY;   // ly -> km
+                         name = Ephem::starName(g_targetIdx); break;
         default: return t;
     }
     strncpy(t.name, name, sizeof(t.name) - 1); t.name[sizeof(t.name) - 1] = 0;

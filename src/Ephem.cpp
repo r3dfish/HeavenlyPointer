@@ -196,31 +196,32 @@ void bodyAzEl(uint8_t body, time_t utc, double latDeg, double lonDeg,
 }
 
 // ---- fixed catalog: bright stars + deep-sky objects (J2000) ----------------
-struct Fixed { const char* name; float raDeg; float decDeg; };
+struct Fixed { const char* name; float raDeg; float decDeg; float distLy; };  // distance in light-years
 static const Fixed kFixed[] = {
-    // Bright stars
-    { "Sirius",      101.287f, -16.716f }, { "Canopus",      95.988f, -52.696f },
-    { "Arcturus",    213.915f,  19.182f }, { "Vega",        279.234f,  38.784f },
-    { "Capella",      79.172f,  45.998f }, { "Rigel",        78.634f,  -8.202f },
-    { "Procyon",     114.825f,   5.225f }, { "Betelgeuse",   88.793f,   7.407f },
-    { "Altair",      297.696f,   8.868f }, { "Aldebaran",    68.980f,  16.509f },
-    { "Antares",     247.352f, -26.432f }, { "Spica",       201.298f, -11.161f },
-    { "Pollux",      116.329f,  28.026f }, { "Fomalhaut",   344.413f, -29.622f },
-    { "Deneb",       310.358f,  45.280f }, { "Regulus",     152.093f,  11.967f },
-    { "Castor",      113.650f,  31.888f }, { "Polaris",      37.954f,  89.264f },
-    { "Bellatrix",    81.283f,   6.350f }, { "Mizar",       200.981f,  54.925f },
+    // Bright stars (distance, light-years)
+    { "Sirius",      101.287f, -16.716f,        8.6f }, { "Canopus",      95.988f, -52.696f,      310.0f },
+    { "Arcturus",    213.915f,  19.182f,       36.7f }, { "Vega",        279.234f,  38.784f,       25.0f },
+    { "Capella",      79.172f,  45.998f,       42.9f }, { "Rigel",        78.634f,  -8.202f,      860.0f },
+    { "Procyon",     114.825f,   5.225f,       11.5f }, { "Betelgeuse",   88.793f,   7.407f,      550.0f },
+    { "Altair",      297.696f,   8.868f,       16.7f }, { "Aldebaran",    68.980f,  16.509f,       65.0f },
+    { "Antares",     247.352f, -26.432f,      550.0f }, { "Spica",       201.298f, -11.161f,      250.0f },
+    { "Pollux",      116.329f,  28.026f,       33.8f }, { "Fomalhaut",   344.413f, -29.622f,       25.1f },
+    { "Deneb",       310.358f,  45.280f,     2600.0f }, { "Regulus",     152.093f,  11.967f,       79.0f },
+    { "Castor",      113.650f,  31.888f,       51.0f }, { "Polaris",      37.954f,  89.264f,      433.0f },
+    { "Bellatrix",    81.283f,   6.350f,      250.0f }, { "Mizar",       200.981f,  54.925f,       83.0f },
     // Deep-sky (Messier)
-    { "M31 Andromeda", 10.685f,  41.269f }, { "M42 Orion Neb", 83.822f,  -5.391f },
-    { "M45 Pleiades",  56.750f,  24.117f }, { "M44 Beehive",  130.100f,  19.667f },
-    { "M13 Hercules", 250.423f,  36.460f }, { "M57 Ring Neb", 283.396f,  33.029f },
-    { "M27 Dumbbell", 299.901f,  22.721f }, { "M81 Bode",     148.888f,  69.065f },
-    { "M51 Whirlpool",202.470f,  47.195f }, { "M8 Lagoon",    270.900f, -24.383f },
-    { "M104 Sombrero",189.998f, -11.623f }, { "M7 Ptolemy",   268.450f, -34.793f },
+    { "M31 Andromeda", 10.685f,  41.269f, 2537000.0f }, { "M42 Orion Neb", 83.822f,  -5.391f,     1344.0f },
+    { "M45 Pleiades",  56.750f,  24.117f,     444.0f }, { "M44 Beehive",  130.100f,  19.667f,      577.0f },
+    { "M13 Hercules", 250.423f,  36.460f,   22200.0f }, { "M57 Ring Neb", 283.396f,  33.029f,     2300.0f },
+    { "M27 Dumbbell", 299.901f,  22.721f,    1360.0f }, { "M81 Bode",     148.888f,  69.065f, 11800000.0f },
+    { "M51 Whirlpool",202.470f,  47.195f,23000000.0f }, { "M8 Lagoon",    270.900f, -24.383f,     4100.0f },
+    { "M104 Sombrero",189.998f, -11.623f,29300000.0f }, { "M7 Ptolemy",   268.450f, -34.793f,      980.0f },
 };
 static const int kFixedCount = sizeof(kFixed) / sizeof(kFixed[0]);
 
 int         starCount()       { return kFixedCount; }
 const char* starName(int i)   { return (i >= 0 && i < kFixedCount) ? kFixed[i].name : "?"; }
+float       starDistanceLy(int i) { return (i >= 0 && i < kFixedCount) ? kFixed[i].distLy : 0.0f; }
 
 void raDecToAzEl(double raDeg, double decDeg, time_t utc, double latDeg, double lonDeg,
                  double& azDeg, double& elDeg) {

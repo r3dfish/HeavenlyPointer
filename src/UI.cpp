@@ -424,6 +424,21 @@ static void fmtHHMM(time_t utc, char* out) {
     struct tm tmv; gmtime_r(&local, &tmv);
     sprintf(out, "%02d:%02d", tmv.tm_hour, tmv.tm_min);
 }
+// Compact light-year distance (stars in ly, galaxies in million-ly).
+static String fmtLy(double ly) {
+    if (ly >= 1e6) return String(ly / 1e6, 2) + " M ly";
+    if (ly >= 100) return String((long)(ly + 0.5)) + " ly";
+    return String(ly, 1) + " ly";
+}
+// The same distance in MILES, named-magnitude so a star's ~10^13 mi stays readable.
+static String fmtMilesBig(double mi) {
+    if (mi >= 1e18) return String(mi / 1e18, 1) + " quintillion mi";
+    if (mi >= 1e15) return String(mi / 1e15, 1) + " quadrillion mi";
+    if (mi >= 1e12) return String(mi / 1e12, 1) + " trillion mi";
+    if (mi >= 1e9)  return String(mi / 1e9,  1) + " billion mi";
+    if (mi >= 1e6)  return String(mi / 1e6,  2) + " million mi";
+    return String((long)mi) + " mi";
+}
 
 // Battery % centered at (160,y): red when low, green when charging. Skips if unknown.
 static void drawBatteryCentered(LovyanGFX& g, int y, uint16_t bg) {
@@ -495,6 +510,8 @@ void drawTracking(const Target& t, float pan, float tilt,
             String ds = (mi < 1e6) ? (String((long)mi) + " mi")
                                    : (String(mi / 1e6, 2) + " M mi");
             row("DIST", ds, TFT_WHITE);
+        } else if (t.kind == 2 && t.rangeKm > 0) {          // star/DSO: light-years
+            row("DIST", fmtLy(t.rangeKm / KM_PER_LY), TFT_WHITE);
         }
         bool isMoon = !strcmp(t.name, "Moon");
         bool isSun  = !strcmp(t.name, "Sun");
@@ -524,6 +541,9 @@ void drawTracking(const Target& t, float pan, float tilt,
                     g.setTextColor(TFT_ORANGE, TFT_BLACK);
                     g.drawString("no sunrise/set today", 6, 168);
                 }
+            } else if (t.kind == 2 && t.rangeKm > 0) {      // star/DSO: distance in miles
+                g.setTextColor(TFT_CYAN, TFT_BLACK);
+                g.drawString(fmtMilesBig(t.rangeKm * KM_TO_MI), 6, 168);
             }
         }
         g.setTextDatum(top_center); g.setTextSize(1);
@@ -652,10 +672,20 @@ void drawTest(float cmdPan, float cmdTilt, float actPan, float actTilt) {
 void drawSearching(time_t utc, int satCount, const Sky::NextPass& next) {
     LovyanGFX& g = hud ? hudG() : *(LovyanGFX*)&M5.Display;
     g.fillScreen(TFT_BLACK);
+
+    // category control bar - same affordance as the tracking HUD (centre tap =
+    // change category, corner taps = prev/next), so you can leave the satellite
+    // countdown without needing a tracked object on screen.
+    g.fillRect(0, 0, 320, 26, 0x3810);
+    g.setTextColor(TFT_WHITE, 0x3810); g.setTextDatum(middle_center); g.setTextSize(2);
+    g.drawString("Satellites", 160, 13);
+    g.fillTriangle(20, 4, 20, 22, 7, 13, TFT_WHITE);
+    g.fillTriangle(300, 4, 300, 22, 313, 13, TFT_WHITE);
+
     g.setTextDatum(top_center);
     g.setTextColor(TFT_YELLOW, TFT_BLACK);
     g.setTextSize(2);
-    g.drawString("Scanning the sky", 160, 28);
+    g.drawString("Scanning the sky", 160, 34);
 
     if (next.valid) {                       // a reachable pass -> count down to it
         g.setTextColor(TFT_DARKGREY, TFT_BLACK);

@@ -99,6 +99,8 @@ constexpr uint8_t SCREEN_BRIGHTNESS = 180;
 // Range & altitude on the HUD are shown in miles. Set to 1.0f (and swap the
 // "mi" labels in UI.cpp) if you'd rather show kilometres.
 constexpr float KM_TO_MI = 0.621371f;
+// 1 light-year in km (for star/deep-sky distances).
+constexpr double KM_PER_LY = 9.4607304725808e12;
 
 // ---------------------------------------------------------------------------
 //  Data sources

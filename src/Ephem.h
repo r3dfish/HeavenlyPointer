@@ -31,6 +31,7 @@ void bodyAzEl(uint8_t body, time_t utc, double latDeg, double lonDeg,
 // Fixed-object catalog (bright stars + deep-sky). Names + J2000 coordinates.
 int         starCount();
 const char* starName(int i);
+float       starDistanceLy(int i);   // catalog distance in light-years
 void        starAzEl(int i, time_t utc, double latDeg, double lonDeg,
                      double& azDeg, double& elDeg);
 
