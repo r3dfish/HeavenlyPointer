@@ -48,6 +48,11 @@ namespace UI {
                       bool inRange, time_t utc, int satCount);
     void drawSearching(time_t utc, int satCount, const Sky::NextPass& next);
 
+    // Shown when a chosen celestial target (Sun/Moon/planet/star) is below the
+    // horizon or outside the head's reach: where it is + why, and the controls.
+    void drawTargetWait(const char* category, const char* name,
+                        float az, float el, float minEl, time_t utc);
+
     // Motor-test screen: commanded vs. actual (bus read-back) servo angles.
     void drawTest(float cmdPan, float cmdTilt, float actPan, float actTilt);
 }

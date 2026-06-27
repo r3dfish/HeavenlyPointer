@@ -18,6 +18,7 @@ struct Target {
     double altKm   = 0;   // height above Earth's surface
     double velKms  = 0;   // estimated orbital speed
     int    vis     = 0;   // raw SGP4 visibility code
+    uint8_t kind   = 0;   // 0=satellite, 1=solar-system body, 2=star/deep-sky
 };
 
 namespace Sky {

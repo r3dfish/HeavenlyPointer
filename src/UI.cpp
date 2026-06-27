@@ -438,8 +438,9 @@ void drawTracking(const Target& t, float pan, float tilt,
     LovyanGFX& g = hud ? hudG() : *(LovyanGFX*)&M5.Display;
     g.fillScreen(TFT_BLACK);
 
-    // name bar, colored by visibility
-    uint16_t bar = t.vis > 0 ? TFT_DARKGREEN : (t.vis == 0 ? TFT_NAVY : TFT_MAROON);
+    // name bar - indigo for celestial targets, else colored by satellite visibility
+    uint16_t bar = (t.kind != 0) ? 0x3810
+                 : t.vis > 0 ? TFT_DARKGREEN : (t.vis == 0 ? TFT_NAVY : TFT_MAROON);
     g.fillRect(0, 0, 320, 28, bar);
     g.setTextColor(TFT_WHITE, bar);
     g.setTextDatum(middle_center);
@@ -464,29 +465,38 @@ void drawTracking(const Target& t, float pan, float tilt,
     };
     row("AZ",  String(t.az, 1) + (char)247, TFT_WHITE);
     row("EL",  String(t.el, 1) + (char)247, t.el > 0 ? TFT_GREEN : TFT_RED);
-    row("RNG", String((int)(t.rangeKm * KM_TO_MI)) + " mi", TFT_WHITE);
-    row("ALT", String((int)(t.altKm  * KM_TO_MI)) + " mi", TFT_WHITE);
-    row("VEL", String((int)(t.velKms * 3600.0 * KM_TO_MI)) + " mph", TFT_WHITE);
+    if (t.kind == 0) {
+        // satellite telemetry + identity icon + sub-point + visibility
+        row("RNG", String((int)(t.rangeKm * KM_TO_MI)) + " mi", TFT_WHITE);
+        row("ALT", String((int)(t.altKm  * KM_TO_MI)) + " mi", TFT_WHITE);
+        row("VEL", String((int)(t.velKms * 3600.0 * KM_TO_MI)) + " mph", TFT_WHITE);
+        SatIcon::Type it = SatIcon::classify(t.name);
+        SatIcon::draw(g, it, 262, 64, 56);
+        g.setTextDatum(top_center); g.setTextSize(1);
+        g.setTextColor(TFT_DARKGREY, TFT_BLACK);
+        g.drawString(SatIcon::typeName(it), 262, 96);
+        g.setTextSize(1); g.setTextColor(TFT_CYAN, TFT_BLACK); g.setTextDatum(top_left);
+        sprintf(line, "sub-point %.2f, %.2f", t.subLat, t.subLon);
+        g.drawString(line, 6, 168);
+        g.setTextColor(t.vis > 0 ? TFT_GREENYELLOW : TFT_ORANGE, TFT_BLACK);
+        g.drawString(Sky::visText(t.vis), 6, 182);
+    } else {
+        // celestial: distance (bodies only) + a type label where the sat icon goes
+        if (t.kind == 1) {
+            String ds = (t.rangeKm < 1e6) ? (String((long)t.rangeKm) + " km")
+                                          : (String(t.rangeKm / 1e6, 2) + " Mkm");
+            row("DIST", ds, TFT_WHITE);
+        }
+        const char* clabel = (t.kind == 2)            ? "star / deep sky"
+                           : (!strcmp(t.name, "Sun"))  ? "the Sun"
+                           : (!strcmp(t.name, "Moon")) ? "the Moon" : "planet";
+        g.setTextDatum(top_center); g.setTextSize(1);
+        g.setTextColor(TFT_VIOLET, TFT_BLACK);
+        g.drawString(clabel, 262, 96);
+    }
 
-    // satellite identity icon (top-right) + type label
-    SatIcon::Type it = SatIcon::classify(t.name);
-    SatIcon::draw(g, it, 262, 64, 56);
-    g.setTextDatum(top_center);
-    g.setTextSize(1);
-    g.setTextColor(TFT_DARKGREY, TFT_BLACK);
-    g.drawString(SatIcon::typeName(it), 262, 96);
-
-    // polar sky plot (lower-right)
+    // polar sky plot (lower-right) - common to both
     drawPolar(g, 262, 156, 30, t.az, t.el);
-
-    // sub-point + visibility
-    g.setTextSize(1);
-    g.setTextColor(TFT_CYAN, TFT_BLACK);
-    g.setTextDatum(top_left);
-    sprintf(line, "sub-point %.2f, %.2f", t.subLat, t.subLon);
-    g.drawString(line, 6, 168);
-    g.setTextColor(t.vis > 0 ? TFT_GREENYELLOW : TFT_ORANGE, TFT_BLACK);
-    g.drawString(Sky::visText(t.vis), 6, 182);
 
     // footer
     g.fillRect(0, 198, 320, 42, 0x10A2);
@@ -521,6 +531,48 @@ void drawTracking(const Target& t, float pan, float tilt,
         g.setTextDatum(top_center);
         g.drawString("OUT OF RANGE", 160, 204);
     }
+    hudFlush();
+}
+
+void drawTargetWait(const char* category, const char* name,
+                    float az, float el, float minEl, time_t utc) {
+    LovyanGFX& g = hud ? hudG() : *(LovyanGFX*)&M5.Display;
+    g.fillScreen(TFT_BLACK);
+
+    // top bar: category + the prev/next control chevrons
+    g.fillRect(0, 0, 320, 28, 0x3810);
+    g.setTextColor(TFT_WHITE, 0x3810); g.setTextDatum(middle_center); g.setTextSize(2);
+    g.drawString(category, 160, 14);
+    g.fillTriangle(20, 5, 20, 23, 7, 14, TFT_WHITE);
+    g.fillTriangle(300, 5, 300, 23, 313, 14, TFT_WHITE);
+
+    // object name
+    g.setTextColor(TFT_CYAN, TFT_BLACK); g.setTextDatum(top_center); g.setTextSize(3);
+    g.drawString(name, 160, 50);
+
+    // why it isn't pointable right now
+    const char* why = (el < 0)     ? "below the horizon"
+                    : (el < minEl) ? "too low (below min elevation)"
+                                   : "out of the head's reach";
+    g.setTextColor(TFT_ORANGE, TFT_BLACK); g.setTextSize(1);
+    g.drawString(why, 160, 90);
+
+    // where it is right now
+    char l[40]; sprintf(l, "az %.0f%c   el %.0f%c", az, (char)247, el, (char)247);
+    g.setTextColor(TFT_LIGHTGREY, TFT_BLACK); g.setTextSize(2);
+    g.drawString(l, 160, 114);
+
+    g.setTextColor(TFT_DARKGREY, TFT_BLACK); g.setTextSize(1);
+    g.drawString("corners: prev/next    centre: category", 160, 148);
+
+    // footer: clock (left) + date (centre) + battery (above date)
+    g.fillRect(0, 198, 320, 42, 0x10A2);
+    char clk[24]; fmtClock(utc, clk);
+    g.setTextColor(TFT_WHITE, 0x10A2); g.setTextDatum(top_left);
+    g.drawString(clk, 6, 222);
+    drawBatteryCentered(g, 208, 0x10A2);
+    if (utc > 0) { char dt[12]; fmtDate(utc, dt); g.setTextDatum(top_center);
+                   g.setTextColor(TFT_WHITE, 0x10A2); g.drawString(dt, 160, 222); }
     hudFlush();
 }
 

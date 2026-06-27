@@ -26,6 +26,7 @@
 #include "UI.h"
 #include "Status.h"
 #include "WebControl.h"
+#include "Ephem.h"
 
 enum State { ST_PROVISION, ST_CONNECT, ST_FETCH, ST_CALIBRATE, ST_TRACK, ST_SLEEP };
 static State state;
@@ -52,6 +53,15 @@ static bool s_forceRedraw = false;   // request an immediate HUD redraw (e.g. on
 // gravity. Reset to 0 forces a fresh park->relax cycle on the next idle tick.
 static uint32_t s_idleSince   = 0;
 static bool     s_idleRelaxed = false;
+
+// ---- target selection: what the head points at ----------------------------
+// CAT_SAT_AUTO keeps the original behaviour (auto-track the best pass, with a
+// next-pass countdown). The rest point at one chosen object via the offline
+// ephemeris (Sun/Moon/planets/stars). Cycled on-screen: top-centre tap changes
+// category, top-corner taps step next/prev within it.
+enum TargetCat : uint8_t { CAT_SAT_AUTO, CAT_SUN, CAT_MOON, CAT_PLANET, CAT_STAR, CAT_FAVORITE, CAT_COUNT };
+static uint8_t g_targetCat = CAT_SAT_AUTO;
+static int     g_targetIdx = 0;            // index within the category (planet #, star #)
 
 // --------------------------------------------------------------------------
 static uint32_t tleAgeSeconds(time_t now) {
@@ -243,6 +253,63 @@ static void refetchCatalog(time_t now) {
     Sky::setOrbitClass(settings.orbitClass);
 }
 
+// Build a Target for the current non-satellite selection from the offline
+// ephemeris. Fills az/el/name even when it isn't pointable, so the waiting
+// screen can show where the object is. valid = the head can point at it now.
+static Target ephemTarget(time_t now) {
+    Target t;
+    double az = 0, el = -90, dk = 0;
+    const char* name = "?";
+    switch (g_targetCat) {
+        case CAT_SUN:    Ephem::bodyAzEl(Ephem::SUN,  now, settings.lat, settings.lon, az, el, dk); name = "Sun";  break;
+        case CAT_MOON:   Ephem::bodyAzEl(Ephem::MOON, now, settings.lat, settings.lon, az, el, dk); name = "Moon"; break;
+        case CAT_PLANET: { uint8_t b = Ephem::MERCURY + (uint8_t)g_targetIdx;
+                           Ephem::bodyAzEl(b, now, settings.lat, settings.lon, az, el, dk); name = Ephem::bodyName(b); break; }
+        case CAT_STAR:   Ephem::starAzEl(g_targetIdx, now, settings.lat, settings.lon, az, el);     name = Ephem::starName(g_targetIdx); break;
+        default: return t;
+    }
+    strncpy(t.name, name, sizeof(t.name) - 1); t.name[sizeof(t.name) - 1] = 0;
+    t.az = az; t.el = el; t.rangeKm = dk;
+    t.kind = (g_targetCat == CAT_STAR) ? 2 : 1;            // 1=body (has distance), 2=star
+    t.valid = ServoHead::reachable((float)az, (float)el);   // reachable checks min-el + pan limits
+    return t;
+}
+
+// Home the head once, then de-energize it (shared idle/relax behaviour).
+static void idleRelaxStep(uint32_t ms) {
+    if (s_idleSince == 0)                                   { s_idleSince = ms; s_idleRelaxed = false; ServoHead::park(); }
+    else if (!s_idleRelaxed && ms - s_idleSince > 2500)    { ServoHead::relax(); s_idleRelaxed = true; }
+}
+
+// Selectable entries in the current category (for next/prev wrap-around).
+static int targetCount() {
+    switch (g_targetCat) {
+        case CAT_PLANET: return 7;                          // Mercury..Neptune
+        case CAT_STAR:   return Ephem::starCount();
+        default:         return 1;                          // sat-auto / Sun / Moon
+    }
+}
+static const char* targetCatName(uint8_t c) {
+    switch (c) { case CAT_SAT_AUTO: return "Satellites"; case CAT_SUN: return "Sun";
+                 case CAT_MOON: return "Moon"; case CAT_PLANET: return "Planets";
+                 case CAT_STAR: return "Stars/DSO"; default: return "Favorites"; }
+}
+// Top-centre tap: next category (favorites are added in a later phase).
+static void targetCycleCategory() {
+    g_targetCat = (uint8_t)((g_targetCat + 1) % CAT_FAVORITE);
+    g_targetIdx = 0;
+    s_idleSince = 0;                                        // re-home for the new target
+    s_forceRedraw = true;
+}
+// Top-corner tap: step within the current category.
+static void targetStep(int dir) {
+    if (g_targetCat == CAT_SAT_AUTO) { dir > 0 ? Sky::selectNext() : Sky::selectPrev(); return; }
+    int n = targetCount();
+    g_targetIdx = (g_targetIdx + dir + n) % n;
+    s_idleSince = 0;
+    s_forceRedraw = true;
+}
+
 // One tracking iteration (called continuously while in ST_TRACK).
 static void trackTick() {
     static uint32_t lastTrack = 0, lastServo = 0, lastFetchAttempt = 0, nextPassMs = 0;
@@ -317,7 +384,8 @@ static void trackTick() {
     if (s_forceRedraw || ms - lastTrack >= TRACK_INTERVAL_MS) {
         s_forceRedraw = false;
         lastTrack = ms;
-        Target t = Sky::update(now);
+        // Target comes from SGP4 (auto satellites) or the offline ephemeris.
+        Target t = (g_targetCat == CAT_SAT_AUTO) ? Sky::update(now) : ephemTarget(now);
 
         g_status.satCount = Sky::count();
         g_status.utc      = now;
@@ -392,34 +460,44 @@ static void trackTick() {
                 }
             } else { s_stallSince = 0; g_stalled = false; }
         } else {
+            // Not pointable right now. Idle the head (home once, then go limp so
+            // the tilt motor isn't held against gravity), then show the right
+            // waiting screen for the selected source.
             s_warnScreen = 0;
-            g_stalled = false;                 // not tracking -> clear any stale stall flag
-            // Idle: home the head ONCE, then de-energize the servos. Re-issuing
-            // park() every second kept the tilt motor holding the head up
-            // against gravity continuously - on a sagging battery that constant
-            // current cooked the motor. Letting it go limp removes that load.
-            if (s_idleSince == 0)    { s_idleSince = ms; s_idleRelaxed = false; ServoHead::park(); }
-            else if (!s_idleRelaxed && ms - s_idleSince > 2500) { ServoHead::relax(); s_idleRelaxed = true; }
+            g_stalled = false;
+            idleRelaxStep(ms);
             g_status.tracking = false;
-            g_status.name[0] = 0;
-            // computeNextPass is heavy (SGP4 over the whole catalog), so THROTTLE it:
-            // first run, when the reachable AOS arrives, or every 60 s. Never every
-            // tick - even when nothing is reachable (that's what pegged the loop).
-            bool aosArrived = nextPass.valid && now >= nextPass.aosUnix;
-            if (nextPassMs == 0 ||
-                (aosArrived && ms - nextPassMs > 5000UL) ||   // min 5 s apart: can't peg the loop
-                ms - nextPassMs > 60000UL) {
-                nextPass = Sky::computeNextPass(now);
-                nextPassMs = ms;
+
+            if (g_targetCat == CAT_SAT_AUTO) {
+                g_status.name[0] = 0;
+                // computeNextPass is heavy (SGP4 over the whole catalog), so THROTTLE it:
+                // first run, when the reachable AOS arrives, or every 60 s. Never every
+                // tick - even when nothing is reachable (that's what pegged the loop).
+                bool aosArrived = nextPass.valid && now >= nextPass.aosUnix;
+                if (nextPassMs == 0 ||
+                    (aosArrived && ms - nextPassMs > 5000UL) ||   // min 5 s apart: can't peg the loop
+                    ms - nextPassMs > 60000UL) {
+                    nextPass = Sky::computeNextPass(now);
+                    nextPassMs = ms;
+                }
+                // hasNext = a REACHABLE pass to count down to. nextName/nextInReach are
+                // set regardless so the empty state can say "out of reach" vs "no passes".
+                g_status.hasNext     = nextPass.valid;
+                g_status.nextInReach = nextPass.inReach;
+                strncpy(g_status.nextName, nextPass.name, sizeof(g_status.nextName) - 1);
+                g_status.nextName[sizeof(g_status.nextName) - 1] = 0;
+                if (nextPass.valid) g_status.nextAos = nextPass.aosUnix;
+                UI::drawSearching(now, g_status.satCount, nextPass);
+            } else {
+                // A chosen celestial object that's below the horizon or out of the
+                // head's reach: show where it is and why it can't be pointed at.
+                g_status.hasNext = false;
+                strncpy(g_status.name, t.name, sizeof(g_status.name) - 1);
+                g_status.name[sizeof(g_status.name) - 1] = 0;
+                g_status.az = t.az; g_status.el = t.el;
+                UI::drawTargetWait(targetCatName(g_targetCat), t.name,
+                                   (float)t.az, (float)t.el, (float)settings.minElevation, now);
             }
-            // hasNext = a REACHABLE pass to count down to. nextName/nextInReach are
-            // set regardless so the empty state can say "out of reach" vs "no passes".
-            g_status.hasNext     = nextPass.valid;
-            g_status.nextInReach = nextPass.inReach;
-            strncpy(g_status.nextName, nextPass.name, sizeof(g_status.nextName) - 1);
-            g_status.nextName[sizeof(g_status.nextName) - 1] = 0;
-            if (nextPass.valid) g_status.nextAos = nextPass.aosUnix;
-            UI::drawSearching(now, g_status.satCount, nextPass);
         }
         // Servo readout reflects the command just issued (aim or park).
         g_status.pan     = ServoHead::panAngle();
@@ -555,8 +633,9 @@ void loop() {
         if (d.wasPressed()) {
             bool browsed = false;
             if (state == ST_TRACK && d.y < 44) {
-                if (d.x < 70)       { Sky::selectPrev(); browsed = true; }
-                else if (d.x > 250) { Sky::selectNext(); browsed = true; }
+                if (d.x < 70)       { targetStep(-1);        browsed = true; }  // top-left:  prev
+                else if (d.x > 250) { targetStep(+1);        browsed = true; }  // top-right: next
+                else                { targetCycleCategory(); browsed = true; }  // top-centre: category
             }
             if (!browsed && quadTap()) g_sleepNow = !g_sleepNow;   // 4 taps: sleep <-> wake
         }
