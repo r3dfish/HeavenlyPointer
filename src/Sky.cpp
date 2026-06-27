@@ -229,9 +229,12 @@ NextPass computeNextPass(time_t now) {
     double bestReachJd = 1e18;          // soonest pass the head can actually point at
     double bestAnyJd   = 1e18;          // soonest pass at all (for the empty-state hint only)
     char   anyName[28] = {0};
+    int    matched     = 0;             // sats matching the filter (distinguishes
+                                        // "not in catalog" from "never passes here")
     for (int i = 0; i < s_count; i++) {
         if (orbitFiltered(s_cat[i])) continue;
         if (!passesFilter(s_cat[i].name)) continue;
+        matched++;
         TleEntry& e = s_cat[i];
         s_sat.init(e.name, e.l1, e.l2);
         s_sat.initpredpoint((unsigned long)now, s_minEl);
@@ -278,6 +281,7 @@ NextPass computeNextPass(time_t now) {
         best.inReach = false;
         strncpy(best.name, anyName, sizeof(best.name) - 1); best.name[sizeof(best.name) - 1] = 0;
     }
+    best.anyMatch = (matched > 0);
     return best;
 }
 

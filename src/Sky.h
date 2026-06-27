@@ -63,6 +63,9 @@ namespace Sky {
         char   name[28] = {0};
         time_t aosUnix = 0;   // unix UTC when it rises above the min elevation
         double maxEl   = 0;   // peak elevation of that pass (deg)
+        bool   anyMatch = true; // a satellite matched the filter (i.e. is in the
+                                // catalog) - lets the UI say "no passes here" vs
+                                // "not in your catalog" when there's nothing to show
     };
     NextPass computeNextPass(time_t nowUtc);
 }

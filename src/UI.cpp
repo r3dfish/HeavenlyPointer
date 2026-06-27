@@ -704,7 +704,8 @@ void drawTest(float cmdPan, float cmdTilt, float actPan, float actTilt) {
     hudFlush();
 }
 
-void drawSearching(time_t utc, int satCount, const Sky::NextPass& next, const char* category) {
+void drawSearching(time_t utc, int satCount, const Sky::NextPass& next,
+                   const char* category, const char* targetName) {
     LovyanGFX& g = hud ? hudG() : *(LovyanGFX*)&M5.Display;
     g.fillScreen(TFT_BLACK);
 
@@ -752,6 +753,12 @@ void drawSearching(time_t utc, int satCount, const Sky::NextPass& next, const ch
         g.setTextColor(TFT_DARKGREY, TFT_BLACK);
         g.setTextSize(1);
         g.drawString("widen reach limits / check facing", 160, 132);
+    } else if (targetName && targetName[0]) {      // a specific target (favorite) with no pass
+        g.setTextColor(TFT_CYAN, TFT_BLACK); g.setTextSize(2);
+        g.drawString(targetName, 160, 90);
+        g.setTextColor(TFT_ORANGE, TFT_BLACK); g.setTextSize(1);
+        g.drawString(next.anyMatch ? "doesn't pass over your location"
+                                   : "not in this catalog - switch TLE group", 160, 116);
     } else {
         g.setTextColor(TFT_DARKGREY, TFT_BLACK);
         g.setTextSize(1);

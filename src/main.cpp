@@ -591,7 +591,9 @@ static void trackTick() {
                 strncpy(g_status.nextName, nextPass.name, sizeof(g_status.nextName) - 1);
                 g_status.nextName[sizeof(g_status.nextName) - 1] = 0;
                 if (nextPass.valid) g_status.nextAos = nextPass.aosUnix;
-                UI::drawSearching(now, g_status.satCount, nextPass, targetCatName(g_targetCat));
+                const char* tname = (g_targetCat == CAT_FAVORITE && g_targetIdx < g_favN)
+                                    ? g_favs[g_targetIdx].name.c_str() : "";
+                UI::drawSearching(now, g_status.satCount, nextPass, targetCatName(g_targetCat), tname);
             } else {
                 // A chosen celestial object that's below the horizon or out of the
                 // head's reach: show where it is and why it can't be pointed at.
