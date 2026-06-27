@@ -51,6 +51,7 @@ small{color:var(--mut)}
       <div class=kv><span>Planet</span><select id=psel onchange=pick(3,this.value)></select></div>
       <div class=kv><span>Star / deep-sky</span><select id=ssel onchange=pick(4,this.value)></select></div>
     </div>
+    <div class=btns id=favrow style=margin-top:8px></div>
     <div style=margin-top:6px><small id=tgtnote style=color:var(--mut)>—</small></div>
   </div>
 
@@ -287,7 +288,7 @@ async function refresh(){
     [0,1,2].forEach(c=>{const b=$('tb'+c); if(b) b.style.outline=(s.tcat===c)?'2px solid var(--acc)':'';});
     if(s.tcat===3 && $('psel').options.length) $('psel').value=s.tidx;
     if(s.tcat===4 && $('ssel').options.length) $('ssel').value=s.tidx;
-    const cats=['Satellites (auto)','Sun','Moon','Planet','Star / deep-sky'];
+    const cats=['Satellites (auto)','Sun','Moon','Planet','Star / deep-sky','Favorite'];
     $('tgtnote').textContent='current: '+(cats[s.tcat]||'?')+(s.kind?(' — '+s.name):'');
     const hd=$('headstat');
     if(hd){
@@ -352,6 +353,7 @@ async function loadTargets(){
     const t=await (await fetch('/targets.json')).json();
     const opt=a=>a.map((o,i)=>`<option value=${i}>${o.name} (${o.el>=0?'↑':'↓'}${Math.abs(o.el)}°)</option>`).join('');
     $('psel').innerHTML=opt(t.planets); $('ssel').innerHTML=opt(t.stars);
+    $('favrow').innerHTML=(t.favorites||[]).map((n,i)=>`<button class=sec onclick=pick(5,${i})>★ ${n}</button>`).join('');
   }catch(e){}
 }
 loadCfg(); loadTargets(); refresh(); setInterval(refresh,1500); setInterval(loadTargets,60000);

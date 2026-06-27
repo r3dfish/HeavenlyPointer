@@ -63,6 +63,21 @@ enum TargetCat : uint8_t { CAT_SAT_AUTO, CAT_SUN, CAT_MOON, CAT_PLANET, CAT_STAR
 uint8_t g_targetCat = CAT_SAT_AUTO;        // extern in Status.h - the web picker writes it too
 int     g_targetIdx = 0;                   // index within the category (planet #, star #)
 
+// One-tap favorite satellites. The match is a UNIQUE name substring (ZARYA for
+// the ISS, not "ISS" which also hits ISS (NAUKA)/OBJECT). A favorite is just
+// satellite-auto mode locked to one sat via the Sky name filter, so it reuses
+// the whole pipeline (tracking HUD + next-pass countdown). Needs the sat to be
+// in the loaded catalog (the default "visual" group has all three).
+struct Favorite { const char* name; const char* match; };
+static const Favorite kFavorites[] = {
+    { "ISS",      "ZARYA"  },
+    { "Tiangong", "TIANHE" },
+    { "Hubble",   "HST"    },
+};
+static const int kFavCount = sizeof(kFavorites) / sizeof(kFavorites[0]);
+int         favoriteCount() { return kFavCount; }
+const char* favoriteName(int i) { return (i >= 0 && i < kFavCount) ? kFavorites[i].name : "?"; }
+
 // --------------------------------------------------------------------------
 static uint32_t tleAgeSeconds(time_t now) {
     if (now == 0 || settings.tleFetchedAt == 0) return UINT32_MAX;
@@ -286,15 +301,24 @@ static void idleRelaxStep(uint32_t ms) {
 // Selectable entries in the current category (for next/prev wrap-around).
 static int targetCount() {
     switch (g_targetCat) {
-        case CAT_PLANET: return 7;                          // Mercury..Neptune
-        case CAT_STAR:   return Ephem::starCount();
-        default:         return 1;                          // sat-auto / Sun / Moon
+        case CAT_PLANET:   return 7;                        // Mercury..Neptune
+        case CAT_STAR:     return Ephem::starCount();
+        case CAT_FAVORITE: return kFavCount;
+        default:           return 1;                        // sat-auto / Sun / Moon
     }
 }
 static const char* targetCatName(uint8_t c) {
     switch (c) { case CAT_SAT_AUTO: return "Satellites"; case CAT_SUN: return "Sun";
                  case CAT_MOON: return "Moon"; case CAT_PLANET: return "Planets";
                  case CAT_STAR: return "Stars/DSO"; default: return "Favorites"; }
+}
+// Point the Sky name filter at the chosen favorite (so the satellite pipeline
+// tracks + counts down to just that sat); restore the user's filter otherwise.
+static void applyTargetFilter() {
+    if (g_targetCat == CAT_FAVORITE && g_targetIdx < kFavCount)
+        Sky::setFilter(kFavorites[g_targetIdx].match);
+    else
+        Sky::setFilter(settings.filter);
 }
 // Best entry in the current category to land on: the highest object the head can
 // point at right now (so a category switch shows something visible instead of
@@ -321,8 +345,9 @@ static int targetBestIndex() {
 // Top-centre tap: next category (favorites are added in a later phase). Lands on
 // the most-visible object in the new category rather than its first entry.
 static void targetCycleCategory() {
-    g_targetCat = (uint8_t)((g_targetCat + 1) % CAT_FAVORITE);
+    g_targetCat = (uint8_t)((g_targetCat + 1) % CAT_COUNT);
     g_targetIdx = targetBestIndex();
+    applyTargetFilter();
     s_idleSince = 0;                                        // re-home for the new target
     s_forceRedraw = true;
 }
@@ -331,6 +356,7 @@ static void targetStep(int dir) {
     if (g_targetCat == CAT_SAT_AUTO) { dir > 0 ? Sky::selectNext() : Sky::selectPrev(); return; }
     int n = targetCount();
     g_targetIdx = (g_targetIdx + dir + n) % n;
+    applyTargetFilter();                                   // favorites: re-point the filter
     s_idleSince = 0;
     s_forceRedraw = true;
 }
@@ -338,9 +364,10 @@ static void targetStep(int dir) {
 // Set the active target directly (used by the web picker). Clamps the index to
 // the category. Declared in Status.h.
 void setTarget(uint8_t cat, int idx) {
-    g_targetCat = (cat < CAT_FAVORITE) ? cat : CAT_SAT_AUTO;
+    g_targetCat = (cat <= CAT_FAVORITE) ? cat : CAT_SAT_AUTO;
     int n = targetCount();
     g_targetIdx = (n > 0) ? ((idx % n) + n) % n : 0;
+    applyTargetFilter();
     s_idleSince   = 0;
     s_forceRedraw = true;
 }
@@ -372,6 +399,14 @@ static void trackTick() {
         g_status.tracking = false;
         s_idleSince = 0;                     // on test exit, re-run the park->relax cycle
         return;                              // servos are driven by the web /test handler
+    }
+
+    // Re-point the next-pass search when the target changes, so a favorite /
+    // category switch counts down to the NEW object rather than a stale one.
+    static uint8_t s_lastCat = 255; static int s_lastIdx = -1;
+    if (g_targetCat != s_lastCat || g_targetIdx != s_lastIdx) {
+        s_lastCat = g_targetCat; s_lastIdx = g_targetIdx;
+        nextPass.valid = false; nextPassMs = 0; s_forceRedraw = true;
     }
 
     time_t now = Net::nowUtc();
@@ -419,8 +454,10 @@ static void trackTick() {
     if (s_forceRedraw || ms - lastTrack >= TRACK_INTERVAL_MS) {
         s_forceRedraw = false;
         lastTrack = ms;
-        // Target comes from SGP4 (auto satellites) or the offline ephemeris.
-        Target t = (g_targetCat == CAT_SAT_AUTO) ? Sky::update(now) : ephemTarget(now);
+        // Satellites (auto or a favorite) come from SGP4; the rest from the
+        // offline ephemeris.
+        bool satMode = (g_targetCat == CAT_SAT_AUTO || g_targetCat == CAT_FAVORITE);
+        Target t = satMode ? Sky::update(now) : ephemTarget(now);
 
         g_status.satCount = Sky::count();
         g_status.utc      = now;
@@ -503,7 +540,7 @@ static void trackTick() {
             idleRelaxStep(ms);
             g_status.tracking = false;
 
-            if (g_targetCat == CAT_SAT_AUTO) {
+            if (satMode) {
                 g_status.name[0] = 0;
                 // computeNextPass is heavy (SGP4 over the whole catalog), so THROTTLE it:
                 // first run, when the reachable AOS arrives, or every 60 s. Never every
@@ -522,7 +559,7 @@ static void trackTick() {
                 strncpy(g_status.nextName, nextPass.name, sizeof(g_status.nextName) - 1);
                 g_status.nextName[sizeof(g_status.nextName) - 1] = 0;
                 if (nextPass.valid) g_status.nextAos = nextPass.aosUnix;
-                UI::drawSearching(now, g_status.satCount, nextPass);
+                UI::drawSearching(now, g_status.satCount, nextPass, targetCatName(g_targetCat));
             } else {
                 // A chosen celestial object that's below the horizon or out of the
                 // head's reach: show where it is and why it can't be pointed at.

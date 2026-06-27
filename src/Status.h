@@ -65,3 +65,7 @@ extern String g_geoCity;
 extern uint8_t g_targetCat;
 extern int     g_targetIdx;
 void setTarget(uint8_t cat, int idx);   // set the active target (clamps the index)
+
+// Curated one-tap favorite satellites (category 5).
+int         favoriteCount();
+const char* favoriteName(int i);

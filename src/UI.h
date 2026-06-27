@@ -46,7 +46,7 @@ namespace UI {
     // Non-blocking: paints the current tracking state. Call each tick.
     void drawTracking(const Target& t, float pan, float tilt,
                       bool inRange, time_t utc, int satCount);
-    void drawSearching(time_t utc, int satCount, const Sky::NextPass& next);
+    void drawSearching(time_t utc, int satCount, const Sky::NextPass& next, const char* category);
 
     // Shown when a chosen celestial target (Sun/Moon/planet/star) is below the
     // horizon or outside the head's reach: where it is + why, and the controls.

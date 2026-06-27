@@ -131,7 +131,7 @@ void handleStatus() {
     // ---- active target (drives the picker + lets the page adapt the HUD) ----
     d["tcat"] = g_targetCat;                         // 0 sat / 1 sun / 2 moon / 3 planet / 4 star
     d["tidx"] = g_targetIdx;
-    d["kind"] = (g_targetCat == 0) ? 0 : (g_targetCat == 4) ? 2 : 1;  // sat / body / star
+    d["kind"] = (g_targetCat == 0 || g_targetCat == 5) ? 0 : (g_targetCat == 4) ? 2 : 1;  // sat / body / star (favorites are sats)
     auto hhmm = [&](time_t t) -> String {
         if (t == 0) return String("--:--");
         time_t loc = t + (time_t)settings.tzOffsetMin * 60;
@@ -173,6 +173,8 @@ void handleTargets() {
     }
     Ephem::bodyAzEl(Ephem::SUN,  now, settings.lat, settings.lon, az, el, dk); d["sunEl"]  = (int)el;
     Ephem::bodyAzEl(Ephem::MOON, now, settings.lat, settings.lon, az, el, dk); d["moonEl"] = (int)el;
+    JsonArray fv = d["favorites"].to<JsonArray>();
+    for (int i = 0; i < favoriteCount(); i++) fv.add(favoriteName(i));
     String out; serializeJson(d, out);
     sendJson(200, out);
 }

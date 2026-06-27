@@ -704,7 +704,7 @@ void drawTest(float cmdPan, float cmdTilt, float actPan, float actTilt) {
     hudFlush();
 }
 
-void drawSearching(time_t utc, int satCount, const Sky::NextPass& next) {
+void drawSearching(time_t utc, int satCount, const Sky::NextPass& next, const char* category) {
     LovyanGFX& g = hud ? hudG() : *(LovyanGFX*)&M5.Display;
     g.fillScreen(TFT_BLACK);
 
@@ -713,7 +713,7 @@ void drawSearching(time_t utc, int satCount, const Sky::NextPass& next) {
     // countdown without needing a tracked object on screen.
     g.fillRect(0, 0, 320, 26, 0x3810);
     g.setTextColor(TFT_WHITE, 0x3810); g.setTextDatum(middle_center); g.setTextSize(2);
-    g.drawString("Satellites", 160, 13);
+    g.drawString(category, 160, 13);
     g.fillTriangle(20, 4, 20, 22, 7, 13, TFT_WHITE);
     g.fillTriangle(300, 4, 300, 22, 313, 13, TFT_WHITE);
 
