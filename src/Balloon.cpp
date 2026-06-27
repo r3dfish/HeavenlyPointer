@@ -104,18 +104,19 @@ bool parsePosition(const char* body,double& lat,double& lon,char& sym,
     if(lonp[5]!='.') return false;
     char ew=lonp[8]; if(ew!='E'&&ew!='W') return false;
     sym=lonp[9];
+    // Minutes via fixed stack buffers (no per-packet String heap churn).
+    char mb[6]; memcpy(mb, body + 2, 5); mb[5] = 0;
     double dla=(body[0]-'0')*10+(body[1]-'0');
-    double mla=atof(String(body+2).substring(0,5).c_str());
-    lat=dla+mla/60.0; if(ns=='S') lat=-lat;
+    lat=dla+atof(mb)/60.0; if(ns=='S') lat=-lat;
+    char nb[6]; memcpy(nb, lonp + 3, 5); nb[5] = 0;
     double dlo=(lonp[0]-'0')*100+(lonp[1]-'0')*10+(lonp[2]-'0');
-    double mlo=atof(String(lonp+3).substring(0,5).c_str());
-    lon=dlo+mlo/60.0; if(ew=='W') lon=-lon;
+    lon=dlo+atof(nb)/60.0; if(ew=='W') lon=-lon;
     // course/speed: "CCC/SSS" right after the symbol (optional)
     gsKms=0; track=0;
     const char* rest=lonp+10;
     if(strlen(rest)>=7 && isdigit((unsigned char)rest[0]) && rest[3]=='/'){
-        track=atof(String(rest).substring(0,3).c_str());
-        gsKms=atof(String(rest+4).substring(0,3).c_str())*KT2KMS;
+        char cb[4]; memcpy(cb, rest, 3);     cb[3]=0; track=atof(cb);
+        char sb[4]; memcpy(sb, rest + 4, 3); sb[3]=0; gsKms=atof(sb)*KT2KMS;
     }
     const char* a=strstr(rest,"/A=");
     if(!a) return false;                           // need an altitude to be a real HAB
@@ -136,6 +137,7 @@ void parseLine(const char* line,uint32_t nowMs){
     else if(t=='/'||t=='@') body=(strlen(inf)>8)?inf+8:nullptr;     // skip 7-char timestamp
     else if(t==';'){                               // object: ;NAME_____*ts<pos>
         if(strlen(inf)<19) return;
+        if(inf[10]!='*') return;                   // skip killed objects ('_' indicator)
         int n=0; for(int i=1;i<=9 && inf[i]!=' ' && inf[i]!='*';i++){ name[n++]=inf[i]; }
         name[n]=0;
         body=inf+18;                               // 1+9+1(*)+7(ts)
@@ -152,7 +154,7 @@ void parseLine(const char* line,uint32_t nowMs){
 void connect(){
     if(WiFi.status()!=WL_CONNECTED) return;
     s_cli.stop();
-    if(!s_cli.connect(APRS_HOST,APRS_PORT,5000)) return;
+    if(!s_cli.connect(APRS_HOST,APRS_PORT,2500)) return;   // short: this blocks the loop
     // read-only login (passcode -1) with a range filter around the observer
     char buf[128];
     snprintf(buf,sizeof(buf),"user N0CALL pass -1 vers HeavenlyPointer %s filter r/%.4f/%.4f/%d\r\n",
@@ -176,25 +178,34 @@ Target buildTarget(int i){
 }  // anonymous namespace
 
 void setSite(double lat,double lon,double altM){
+    // A no-op re-site (e.g. saving config with unchanged coords) shouldn't wipe an
+    // active track - only act on a real move.
+    if(fabs(lat-s_lat)<1e-3 && fabs(lon-s_lon)<1e-3){ s_altKm=altM/1000.0; return; }
     s_lat=lat; s_lon=lon; s_altKm=altM/1000.0;
     // Relocating changes which balloons are in range: drop the link (so it
     // reconnects with the new r/lat/lon filter) and the now-irrelevant list.
     g_count=0; s_selName[0]=0; s_cli.stop();
 }
-void setRange(int km){ if(km<10)km=10; if(km>2000)km=2000; s_rangeKm=km; }
+void setRange(int km){
+    if(km<10)km=10; if(km>2000)km=2000;
+    if(km!=s_rangeKm){ s_rangeKm=km; s_cli.stop(); }   // reconnect with the new filter
+}
 bool listening(){ return s_cli.connected(); }
 bool started(){ return s_started; }
 int  count(){ return g_count; }
 int  currentIndex(){ return s_selIdx; }
 const char* nameAt(int i){ return (i>=0&&i<g_count)?g_b[i].name:"?"; }
 
-void begin(){ s_started=true; if(!s_cli.connected()){ connect(); s_lastTry=millis(); } }
+void begin(){ s_started=true; }     // service() owns the (throttled) connecting
 
-void service(){
+void service(bool mayConnect){
     if(!s_started) return;
     uint32_t now=millis();
     if(!s_cli.connected()){
-        if(now-s_lastTry>=RECONNECT_MS){ connect(); s_lastTry=now; }
+        // Only (re)connect while the user is on the balloon screen, so the blocking
+        // TCP connect can never stall the loop on other categories; throttled either
+        // way. Reads keep running below when connected (background accumulation).
+        if(mayConnect && now-s_lastTry>=RECONNECT_MS){ connect(); s_lastTry=now; }
         return;
     }
     int guard=0;

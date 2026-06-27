@@ -867,7 +867,7 @@ static bool quadTap() {
 void loop() {
     M5.update();
     WebControl::handle();          // serve browser requests (no-op until started)
-    Balloon::service();            // pump the APRS-IS balloon stream (no-op until begin())
+    Balloon::service(g_targetCat == CAT_BALLOON);   // pump APRS-IS; only (re)connect on its screen
 
     // Hold the bottom button ~3 s to wipe config & re-provision.
     if (M5.BtnA.pressedFor(3000)) {

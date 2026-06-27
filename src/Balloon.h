@@ -19,8 +19,8 @@ namespace Balloon {
     void setSite(double latDeg, double lonDeg, double altM);
     void setRange(int km);                  // APRS-IS range filter radius
 
-    void begin();                           // open the APRS-IS connection (idempotent)
-    void service();                         // pump the socket: read + parse (call often)
+    void begin();                           // mark active (idempotent); service() connects
+    void service(bool mayConnect);          // pump the socket; mayConnect gates (re)connect
     bool listening();                       // connected to APRS-IS right now
     bool started();                         // begin() has been called this session
 
