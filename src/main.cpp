@@ -403,10 +403,20 @@ static int targetBestIndex() {
     return 0;
 }
 
-// Top-center tap: next category (favorites are added in a later phase). Lands on
+// Display / tap-cycle order of the categories (independent of their enum values,
+// which stay fixed so the web kind-mapping + indices don't move). Keep this in sync
+// with the web mode-button order in web_assets.h.
+static const uint8_t kCatOrder[CAT_COUNT] = {
+    CAT_SAT_AUTO, CAT_AIRCRAFT, CAT_STARLINK, CAT_PLANET, CAT_SUN,
+    CAT_MOON, CAT_STAR, CAT_COMET, CAT_BALLOON, CAT_FAVORITE
+};
+
+// Top-center tap: advance to the next category in the display order above. Lands on
 // the most-visible object in the new category rather than its first entry.
 static void targetCycleCategory() {
-    g_targetCat = (uint8_t)((g_targetCat + 1) % CAT_COUNT);
+    int pos = 0;
+    for (int i = 0; i < CAT_COUNT; i++) if (kCatOrder[i] == g_targetCat) { pos = i; break; }
+    g_targetCat = kCatOrder[(pos + 1) % CAT_COUNT];
     g_targetIdx = targetBestIndex();
     if (g_targetCat == CAT_AIRCRAFT) Aircraft::autoSelect();   // fresh entry: auto best-reachable
     if (g_targetCat == CAT_STARLINK) ensureStarlink();         // load/refresh the train

@@ -46,15 +46,15 @@ small{color:var(--mut)}
     <h2>Target</h2>
     <div class=modes>
       <button class=sec id=tb0 onclick=pick(0,0)>Satellites</button>
-      <button class=sec id=tb1 onclick=pick(1,0)>&#9728; Sun</button>
-      <button class=sec id=tb2 onclick=pick(2,0)>&#9790; Moon</button>
-      <button class=sec id=tb3 onclick=pick(3,-1)>&#129680; Planet</button>
-      <button class=sec id=tb4 onclick=pick(4,-1)>&#10022; Star</button>
-      <button class=sec id=tb9 onclick=pick(9,-1)>&#9732; Comet</button>
-      <button class=sec id=tb5 onclick=pick(5,-1)>&#9733; Favorites</button>
       <button class=sec id=tb6 onclick=pick(6,0)>&#9992; Aircraft</button>
       <button class=sec id=tb7 onclick=pick(7,0)>&#128752; Starlink</button>
+      <button class=sec id=tb3 onclick=pick(3,-1)>&#129680; Planet</button>
+      <button class=sec id=tb1 onclick=pick(1,0)>&#9728; Sun</button>
+      <button class=sec id=tb2 onclick=pick(2,0)>&#9790; Moon</button>
+      <button class=sec id=tb4 onclick=pick(4,-1)>&#10022; Star</button>
+      <button class=sec id=tb9 onclick=pick(9,-1)>&#9732; Comet</button>
       <button class=sec id=tb8 onclick=pick(8,0)>&#127888; Balloons</button>
+      <button class=sec id=tb5 onclick=pick(5,-1)>&#9733; Favorites</button>
     </div>
     <div id=slinfo style="margin-top:6px;display:none"><small style=color:var(--mut)></small>
       <button class=sec id=slref onclick="act('slfetch')" style="width:auto;padding:2px 8px;margin-left:6px">&#8635; refresh train</button>
