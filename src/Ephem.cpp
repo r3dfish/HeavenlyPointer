@@ -251,6 +251,10 @@ static const Comet kComets[] = {
     { "81P/Wild 2",           10727.7017, 1.593844, 0.538089,   3.2390,  41.5506, 136.1099 },
     { "103P/Hartley 2",        8686.1284, 1.066847, 0.693127,  13.6003, 181.3349, 219.7643 },
     { "Hale-Bopp",            -1006.9654, 0.922909, 0.994903,  89.7506, 130.7052, 281.7752 },
+    // Interstellar visitors (hyperbolic, e > 1):
+    { "1I/'Oumuamua",          6462.4886, 0.255240, 1.199252, 122.6778, 241.6845,  24.5997 },
+    { "2I/Borisov",            7283.0572, 1.997724, 3.345952,  44.2624, 209.2911, 307.8024 },
+    { "3I/ATLAS",              9434.4825, 1.356507, 6.139884, 175.1129, 128.0055, 322.1535 },
 };
 static const int kCometCount = sizeof(kComets) / sizeof(kComets[0]);
 
@@ -286,11 +290,23 @@ void cometAzEl(int i, time_t utc, double latDeg, double lonDeg,
         double xv = a * (cosd(E) - c.e);
         double yv = a * sqrt(1.0 - c.e * c.e) * sind(E);
         v = atan2d(yv, xv); r = sqrt(xv * xv + yv * yv);
-    } else {                                          // parabolic / near-parabolic: Barker
+    } else if (c.e > 1.0) {                           // hyperbolic: hyperbolic Kepler
+        double a = c.q / (c.e - 1.0);
+        double Mh = 0.01720209895 * dt / pow(a, 1.5); // hyperbolic mean anomaly (rad)
+        double F = asinh(Mh / c.e);                   // good initial guess
+        for (int k = 0; k < 80; k++) {
+            double dF = (c.e * sinh(F) - F - Mh) / (c.e * cosh(F) - 1.0);
+            F -= dF;
+            if (fabs(dF) < 1e-12) break;
+        }
+        v = 2.0 * atan(sqrt((c.e + 1.0) / (c.e - 1.0)) * tanh(F / 2.0)) * R2D;
+        r = a * (c.e * cosh(F) - 1.0);
+    } else {                                          // parabolic (e == 1): Barker
         double W = 0.0364911624 * dt / (c.q * sqrt(c.q));
         double G = W / 2.0;
-        double Y = cbrt(G + sqrt(G * G + 1.0));
+        double Y = cbrt(fabs(G) + sqrt(G * G + 1.0)); // |G| form avoids cancellation for G<0
         double s = Y - 1.0 / Y;                       // tan(v/2)
+        if (G < 0.0) s = -s;
         v = 2.0 * atan(s) * R2D; r = c.q * (1.0 + s * s);
     }
     double xh = r * (cosd(c.N) * cosd(v + c.w) - sind(c.N) * sind(v + c.w) * cosd(c.i));

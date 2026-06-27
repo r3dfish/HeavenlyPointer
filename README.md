@@ -98,10 +98,12 @@ device docs: <https://docs.m5stack.com/en/StackChan>.
   with the same sticky / prefer-reachable behaviour as the aircraft tracker. Balloons are
   sparse and beacon every few minutes, so the list fills in as it listens. Online-only.
 - **Comets** — point the head at famous **comets** (1P/Halley, 12P/Pons-Brooks, 103P/Hartley,
-  67P, Hale-Bopp, and more), computed fully **offline** from their orbital elements by solving
-  the comet's orbit each tick (Kepler for elliptical, Barker for near-parabolic) and projecting
-  to topocentric az/el — the same pipeline as the planets, with **distance in AU**. The catalog
-  is a built-in snapshot of MPC elements; periodic-comet positions stay valid for decades.
+  67P, Hale-Bopp, the three **interstellar visitors** 1I/ʻOumuamua, 2I/Borisov and 3I/ATLAS, and
+  more), computed fully **offline** from their orbital elements by solving the comet's orbit each
+  tick — **Kepler** for elliptical, **hyperbolic Kepler** for the interstellar (e>1) ones, **Barker**
+  for parabolic — and projecting to topocentric az/el, the same pipeline as the planets, with
+  **distance in AU**. The catalog is a built-in snapshot of MPC elements; periodic-comet positions
+  stay valid for decades.
 - **Sun page** — today's **sunrise / sunset / solar noon** + day length.
 - **Moon page** — the **phase** name and **% illuminated** with a **phase-accurate Moon
   icon**, plus **moonrise / moonset**.
