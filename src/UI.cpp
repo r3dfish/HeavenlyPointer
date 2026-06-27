@@ -420,6 +420,7 @@ static void fmtDate(time_t utc, char* out) {
     sprintf(out, "%04d-%02d-%02d", tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday);
 }
 static void fmtHHMM(time_t utc, char* out) {
+    if (utc == 0) { strcpy(out, "--:--"); return; }   // e.g. no moonrise this UTC day
     time_t local = utc + (time_t)settings.tzOffsetMin * 60;
     struct tm tmv; gmtime_r(&local, &tmv);
     sprintf(out, "%02d:%02d", tmv.tm_hour, tmv.tm_min);
@@ -521,9 +522,13 @@ void drawTracking(const Target& t, float pan, float tilt,
             Ephem::MoonPhase mp = Ephem::moonPhase(utc);
             CelestialIcon::drawMoonPhase(g, 262, 64, 56, (float)mp.illum, mp.waxing);
             label = "the Moon";
-            g.setTextColor(TFT_CYAN, TFT_BLACK);      g.drawString(mp.name, 6, 168);
-            char pl[20]; sprintf(pl, "%d%% lit", (int)(mp.illum * 100 + 0.5));
-            g.setTextColor(TFT_LIGHTGREY, TFT_BLACK); g.drawString(pl, 6, 182);
+            char ml[40]; sprintf(ml, "%s %d%%", mp.name, (int)(mp.illum * 100 + 0.5));
+            g.setTextColor(TFT_CYAN, TFT_BLACK); g.drawString(ml, 6, 168);
+            time_t ri, se; char a[8], c[8];
+            Ephem::moonTimes(utc, settings.lat, settings.lon, ri, se);
+            fmtHHMM(ri, a); fmtHHMM(se, c);
+            sprintf(ml, "rise %s  set %s", a, c);
+            g.setTextColor(TFT_LIGHTGREY, TFT_BLACK); g.drawString(ml, 6, 182);
         } else {
             CelestialIcon::Type ct = CelestialIcon::classify(t.name);
             CelestialIcon::draw(g, ct, 262, 64, 56);
@@ -601,40 +606,52 @@ void drawTargetWait(const char* category, const char* name,
     g.fillTriangle(20, 5, 20, 23, 7, 14, TFT_WHITE);
     g.fillTriangle(300, 5, 300, 23, 313, 14, TFT_WHITE);
 
+    // object icon (phase-accurate for the Moon)
+    bool isMoon = !strcmp(name, "Moon");
+    bool isSun  = !strcmp(name, "Sun");
+    Ephem::MoonPhase mp{};
+    if (isMoon) { mp = Ephem::moonPhase(utc);
+                  CelestialIcon::drawMoonPhase(g, 160, 52, 42, (float)mp.illum, mp.waxing); }
+    else        { CelestialIcon::draw(g, CelestialIcon::classify(name), 160, 52, 42); }
+
     // object name
-    g.setTextColor(TFT_CYAN, TFT_BLACK); g.setTextDatum(top_center); g.setTextSize(3);
-    g.drawString(name, 160, 50);
+    g.setTextColor(TFT_CYAN, TFT_BLACK); g.setTextDatum(top_center); g.setTextSize(2);
+    g.drawString(name, 160, 80);
 
     // why it isn't pointable right now
     const char* why = (el < 0)     ? "below the horizon"
                     : (el < minEl) ? "too low (below min elevation)"
                                    : "out of the head's reach";
     g.setTextColor(TFT_ORANGE, TFT_BLACK); g.setTextSize(1);
-    g.drawString(why, 160, 90);
+    g.drawString(why, 160, 100);
 
     // where it is right now
-    char l[40]; sprintf(l, "az %.0f%c   el %.0f%c", az, (char)247, el, (char)247);
+    char l[44]; sprintf(l, "az %.0f%c   el %.0f%c", az, (char)247, el, (char)247);
     g.setTextColor(TFT_LIGHTGREY, TFT_BLACK); g.setTextSize(2);
-    g.drawString(l, 160, 110);
+    g.drawString(l, 160, 114);
 
-    // time-bound info even when it isn't pointable: Sun -> today's rise/set
-    // (most useful while it's down), Moon -> current phase.
+    // time-bound info (most useful precisely when it isn't up): Sun -> today's
+    // rise/set; Moon -> rise/set + phase.
     g.setTextSize(1); g.setTextDatum(top_center);
-    if (!strcmp(name, "Sun")) {
+    if (isSun) {
         time_t ri, se, no; char a[8], c[8];
         if (Ephem::sunTimes(utc, settings.lat, settings.lon, ri, se, no)) {
             fmtHHMM(ri, a); fmtHHMM(se, c);
-            char buf[40]; sprintf(buf, "sunrise %s    sunset %s", a, c);
-            g.setTextColor(TFT_CYAN, TFT_BLACK); g.drawString(buf, 160, 138);
+            sprintf(l, "sunrise %s   sunset %s", a, c);
+            g.setTextColor(TFT_CYAN, TFT_BLACK); g.drawString(l, 160, 140);
         }
-    } else if (!strcmp(name, "Moon")) {
-        Ephem::MoonPhase mp = Ephem::moonPhase(utc);
-        char buf[40]; sprintf(buf, "%s - %d%% lit", mp.name, (int)(mp.illum * 100 + 0.5));
-        g.setTextColor(TFT_CYAN, TFT_BLACK); g.drawString(buf, 160, 138);
+    } else if (isMoon) {
+        time_t ri, se; char a[8], c[8];
+        Ephem::moonTimes(utc, settings.lat, settings.lon, ri, se);
+        fmtHHMM(ri, a); fmtHHMM(se, c);
+        sprintf(l, "rise %s   set %s", a, c);
+        g.setTextColor(TFT_CYAN, TFT_BLACK); g.drawString(l, 160, 140);
+        sprintf(l, "%s - %d%% lit", mp.name, (int)(mp.illum * 100 + 0.5));
+        g.setTextColor(TFT_LIGHTGREY, TFT_BLACK); g.drawString(l, 160, 154);
     }
 
     g.setTextColor(TFT_DARKGREY, TFT_BLACK); g.setTextSize(1); g.setTextDatum(top_center);
-    g.drawString("corners: prev/next    centre: category", 160, 162);
+    g.drawString("corners: prev/next    centre: category", 160, 176);
 
     // footer: clock (left) + date (centre) + battery (above date)
     g.fillRect(0, 198, 320, 42, 0x10A2);

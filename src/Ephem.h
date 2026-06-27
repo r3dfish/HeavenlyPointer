@@ -46,6 +46,10 @@ void raDecToAzEl(double raDeg, double decDeg, time_t utc, double latDeg, double 
 bool sunTimes(time_t utc, double latDeg, double lonDeg,
               time_t& riseUtc, time_t& setUtc, time_t& noonUtc);
 
+// Moonrise / moonset (unix-UTC) for the day containing utc. 0 = no such event
+// that UTC day (the Moon's rise/set drifts ~50 min later daily).
+bool moonTimes(time_t utc, double latDeg, double lonDeg, time_t& riseUtc, time_t& setUtc);
+
 // Moon illumination + named phase.
 struct MoonPhase {
     double illum;        // illuminated fraction, 0 (new) .. 1 (full)

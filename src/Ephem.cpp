@@ -281,4 +281,26 @@ bool sunTimes(time_t utc, double latDeg, double lonDeg,
     return true;
 }
 
+// Moonrise / moonset for the day containing utc. The Moon moves too fast for the
+// Sun's static-element method, so we scan its topocentric altitude (parallax is
+// already applied by bodyAzEl) for the -0.833 deg horizon crossings and refine by
+// linear interpolation. 0 = that event doesn't happen on this UTC day.
+bool moonTimes(time_t utc, double latDeg, double lonDeg, time_t& riseUtc, time_t& setUtc) {
+    time_t day0 = (utc / 86400) * 86400;
+    const double H0 = -0.833;
+    riseUtc = 0; setUtc = 0;
+    double prevEl = 0; time_t prevT = 0;
+    for (int m = 0; m <= 1440; m += 5) {
+        time_t t = day0 + (time_t)m * 60;
+        double az, el, dk; bodyAzEl(MOON, t, latDeg, lonDeg, az, el, dk);
+        if (m > 0) {
+            double f = (H0 - prevEl) / (el - prevEl);                 // crossing fraction
+            if (prevEl < H0 && el >= H0 && riseUtc == 0) riseUtc = prevT + (time_t)(f * (t - prevT) + 0.5);
+            if (prevEl >= H0 && el < H0 && setUtc == 0)  setUtc  = prevT + (time_t)(f * (t - prevT) + 0.5);
+        }
+        prevEl = el; prevT = t;
+    }
+    return riseUtc != 0 || setUtc != 0;
+}
+
 }  // namespace Ephem
