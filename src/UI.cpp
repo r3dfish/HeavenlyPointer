@@ -3,6 +3,7 @@
 // ============================================================================
 #include "UI.h"
 #include "SatIcon.h"
+#include "CelestialIcon.h"
 #include "Settings.h"
 #include <M5Unified.h>
 #include <WiFi.h>
@@ -481,18 +482,18 @@ void drawTracking(const Target& t, float pan, float tilt,
         g.setTextColor(t.vis > 0 ? TFT_GREENYELLOW : TFT_ORANGE, TFT_BLACK);
         g.drawString(Sky::visText(t.vis), 6, 182);
     } else {
-        // celestial: distance (bodies only) + a type label where the sat icon goes
+        // celestial: distance in miles (bodies only) + a code-drawn icon + label
         if (t.kind == 1) {
-            String ds = (t.rangeKm < 1e6) ? (String((long)t.rangeKm) + " km")
-                                          : (String(t.rangeKm / 1e6, 2) + " Mkm");
+            double mi = t.rangeKm * KM_TO_MI;
+            String ds = (mi < 1e6) ? (String((long)mi) + " mi")
+                                   : (String(mi / 1e6, 2) + " M mi");
             row("DIST", ds, TFT_WHITE);
         }
-        const char* clabel = (t.kind == 2)            ? "star / deep sky"
-                           : (!strcmp(t.name, "Sun"))  ? "the Sun"
-                           : (!strcmp(t.name, "Moon")) ? "the Moon" : "planet";
+        CelestialIcon::Type ct = CelestialIcon::classify(t.name);
+        CelestialIcon::draw(g, ct, 262, 64, 56);
         g.setTextDatum(top_center); g.setTextSize(1);
-        g.setTextColor(TFT_VIOLET, TFT_BLACK);
-        g.drawString(clabel, 262, 96);
+        g.setTextColor(TFT_DARKGREY, TFT_BLACK);
+        g.drawString(CelestialIcon::typeName(ct), 262, 96);
     }
 
     // polar sky plot (lower-right) - common to both

@@ -194,6 +194,7 @@ small{color:var(--mut)}
 const $=id=>document.getElementById(id);
 const f1=(n,d=1)=>(n==null?'—':Number(n).toFixed(d));
 const KM2MI=0.621371;
+const fmtMi=km=>{const mi=km*KM2MI; return mi>=1e6 ? (mi/1e6).toFixed(2)+' M mi' : Math.round(mi).toLocaleString()+' mi';};
 async function refresh(){
   try{
     const s=await (await fetch('/status.json')).json();
@@ -228,7 +229,7 @@ async function refresh(){
     }else if(s.tracking){
       $('name').textContent=s.name; $('name').className='big acc';
       $('az').textContent=f1(s.az)+'°'; $('el').textContent=f1(s.el)+'°';
-      $('rng').textContent=Math.round(s.rangeKm*KM2MI)+' mi';
+      $('rng').textContent=fmtMi(s.rangeKm);
       $('alt').textContent=Math.round(s.altKm*KM2MI)+' mi';
       $('vel').textContent=Math.round(s.velKms*3600*KM2MI)+' mph';
       $('sub').textContent=f1(s.subLat,1)+', '+f1(s.subLon,1);
