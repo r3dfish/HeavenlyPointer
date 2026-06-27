@@ -39,7 +39,7 @@ int scan(uint8_t* out, int maxOut) {
     return n;
 }
 
-// Simple filled-button + centred label; returns true if (tx,ty) is inside.
+// Simple filled-button + centered label; returns true if (tx,ty) is inside.
 bool button(int x, int y, int w, int h, const char* label, uint16_t bg, int tx, int ty) {
     M5.Display.fillRoundRect(x, y, w, h, 5, bg);
     M5.Display.setTextDatum(middle_center);

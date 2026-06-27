@@ -58,7 +58,7 @@ static bool     s_idleRelaxed = false;
 // ---- target selection: what the head points at ----------------------------
 // CAT_SAT_AUTO keeps the original behaviour (auto-track the best pass, with a
 // next-pass countdown). The rest point at one chosen object via the offline
-// ephemeris (Sun/Moon/planets/stars). Cycled on-screen: top-centre tap changes
+// ephemeris (Sun/Moon/planets/stars). Cycled on-screen: top-center tap changes
 // category, top-corner taps step next/prev within it.
 enum TargetCat : uint8_t { CAT_SAT_AUTO, CAT_SUN, CAT_MOON, CAT_PLANET, CAT_STAR, CAT_FAVORITE, CAT_AIRCRAFT, CAT_COUNT };
 uint8_t g_targetCat = CAT_SAT_AUTO;        // extern in Status.h - the web picker writes it too
@@ -365,7 +365,7 @@ static int targetBestIndex() {
     return 0;
 }
 
-// Top-centre tap: next category (favorites are added in a later phase). Lands on
+// Top-center tap: next category (favorites are added in a later phase). Lands on
 // the most-visible object in the new category rather than its first entry.
 static void targetCycleCategory() {
     g_targetCat = (uint8_t)((g_targetCat + 1) % CAT_COUNT);
@@ -777,7 +777,7 @@ void loop() {
             if (state == ST_TRACK && d.y < 44) {
                 if (d.x < 70)       { targetStep(-1);        browsed = true; }  // top-left:  prev
                 else if (d.x > 250) { targetStep(+1);        browsed = true; }  // top-right: next
-                else                { targetCycleCategory(); browsed = true; }  // top-centre: category
+                else                { targetCycleCategory(); browsed = true; }  // top-center: category
             }
             if (!browsed && quadTap()) g_sleepNow = !g_sleepNow;   // 4 taps: sleep <-> wake
         }

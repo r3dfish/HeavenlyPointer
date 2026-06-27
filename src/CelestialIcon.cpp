@@ -118,7 +118,7 @@ void draw(LovyanGFX& g, Type t, int cx, int cy, int s) {
             break;
         }
         case RINGED: {
-            // Ring drawn first; the body covers its centre, leaving the side arcs.
+            // Ring drawn first; the body covers its center, leaving the side arcs.
             g.drawEllipse(cx, cy, k(0.46f), k(0.16f), C_RING);
             g.drawEllipse(cx, cy, k(0.40f), k(0.13f), C_RING);
             g.fillCircle(cx, cy, k(0.24f), C_SAT);

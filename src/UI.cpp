@@ -662,9 +662,9 @@ void drawTargetWait(const char* category, const char* name,
     }
 
     g.setTextColor(TFT_DARKGREY, TFT_BLACK); g.setTextSize(1); g.setTextDatum(top_center);
-    g.drawString("corners: prev/next    centre: category", 160, 176);
+    g.drawString("corners: prev/next    center: category", 160, 176);
 
-    // footer: clock (left) + date (centre) + battery (above date)
+    // footer: clock (left) + date (center) + battery (above date)
     g.fillRect(0, 198, 320, 42, 0x10A2);
     char clk[24]; fmtClock(utc, clk);
     g.setTextColor(TFT_WHITE, 0x10A2); g.setTextDatum(top_left);
@@ -720,7 +720,7 @@ void drawSearching(time_t utc, int satCount, const Sky::NextPass& next,
     LovyanGFX& g = hud ? hudG() : *(LovyanGFX*)&M5.Display;
     g.fillScreen(TFT_BLACK);
 
-    // category control bar - same affordance as the tracking HUD (centre tap =
+    // category control bar - same affordance as the tracking HUD (center tap =
     // change category, corner taps = prev/next), so you can leave the satellite
     // countdown without needing a tracked object on screen.
     g.fillRect(0, 0, 320, 26, 0x3810);
@@ -776,15 +776,15 @@ void drawSearching(time_t utc, int satCount, const Sky::NextPass& next,
         g.drawString("no upcoming passes in view", 160, 110);
     }
 
-    // footer - row 1 (y208): sat count (left) + battery (centre).
+    // footer - row 1 (y208): sat count (left) + battery (center).
     g.setTextSize(1);
     g.setTextColor(TFT_DARKGREY, TFT_BLACK);
     g.setTextDatum(top_left);
     char sl[16]; sprintf(sl, "%d sats", satCount);
     g.drawString(sl, 6, 208);
     drawBatteryCentered(g, 208, TFT_BLACK);
-    // row 2 (y224): clock (left) + date (centre) + IP (right) - clock alone is
-    // short enough that it no longer collides with the centred date.
+    // row 2 (y224): clock (left) + date (center) + IP (right) - clock alone is
+    // short enough that it no longer collides with the centered date.
     char clk[24]; fmtClock(utc, clk);
     g.setTextColor(TFT_DARKGREY, TFT_BLACK);
     g.setTextDatum(top_left);

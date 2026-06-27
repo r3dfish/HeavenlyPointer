@@ -66,7 +66,7 @@ device docs: <https://docs.m5stack.com/en/StackChan>.
   **Sun, Moon, planets**, and a catalog of **bright stars + deep-sky objects** (galaxies,
   nebulae, clusters). Every position is computed **offline** from the time + your
   location — accurate to well under the head's own pointing error.
-- **Target picker, two ways** — on the device, **tap the top-centre** of the screen to
+- **Target picker, two ways** — on the device, **tap the top-center** of the screen to
   cycle category (*Satellites · Sun · Moon · Planets · Stars/DSO · Favorites*) and the
   **top corners** to step within it; or use the **Target card** in the web UI (dropdowns
   show each object's current elevation + whether it's up). Switching category lands on
