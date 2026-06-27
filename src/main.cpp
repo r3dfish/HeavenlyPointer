@@ -294,10 +294,33 @@ static const char* targetCatName(uint8_t c) {
                  case CAT_MOON: return "Moon"; case CAT_PLANET: return "Planets";
                  case CAT_STAR: return "Stars/DSO"; default: return "Favorites"; }
 }
-// Top-centre tap: next category (favorites are added in a later phase).
+// Best entry in the current category to land on: the highest object the head can
+// point at right now (so a category switch shows something visible instead of
+// whatever sits at index 0). Falls back to the highest above the horizon, then 0.
+static int targetBestIndex() {
+    int n = targetCount();
+    time_t now = Net::nowUtc();
+    if (n <= 1 || now == 0) return 0;                      // Sun/Moon/sat: nothing to choose
+    int bestReach = -1, bestUp = -1;
+    double bestReachEl = -1e9, bestUpEl = -1e9;
+    for (int i = 0; i < n; i++) {
+        double az = 0, el = -90, dk = 0;
+        if (g_targetCat == CAT_PLANET)    Ephem::bodyAzEl((uint8_t)(Ephem::MERCURY + i), now, settings.lat, settings.lon, az, el, dk);
+        else if (g_targetCat == CAT_STAR) Ephem::starAzEl(i, now, settings.lat, settings.lon, az, el);
+        else return 0;
+        if (el > bestUpEl) { bestUpEl = el; bestUp = i; }
+        if (ServoHead::reachable((float)az, (float)el) && el > bestReachEl) { bestReachEl = el; bestReach = i; }
+    }
+    if (bestReach >= 0)               return bestReach;    // prefer a pointable one
+    if (bestUp >= 0 && bestUpEl > 0)  return bestUp;       // else the highest above the horizon
+    return 0;
+}
+
+// Top-centre tap: next category (favorites are added in a later phase). Lands on
+// the most-visible object in the new category rather than its first entry.
 static void targetCycleCategory() {
     g_targetCat = (uint8_t)((g_targetCat + 1) % CAT_FAVORITE);
-    g_targetIdx = 0;
+    g_targetIdx = targetBestIndex();
     s_idleSince = 0;                                        // re-home for the new target
     s_forceRedraw = true;
 }
