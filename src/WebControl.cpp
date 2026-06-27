@@ -376,6 +376,8 @@ void handleConfigPost() {
             settings.lon = lo.toDouble();
             settings.hasLocation = true;
             Sky::setSite(settings.lat, settings.lon, settings.altM);
+            Aircraft::setSite(settings.lat, settings.lon, settings.altM);   // else stale az/el
+            Starlink::setSite(settings.lat, settings.lon, settings.altM);
         }
     }
 

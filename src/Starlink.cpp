@@ -19,8 +19,9 @@ namespace {
 // ---- tunables --------------------------------------------------------------
 constexpr int    MAX_TRAIN   = 64;     // a launch is ~20-60 sats
 constexpr double FRESH_ALT   = 450.0;  // km; keep pre-raise sats (operational ~550)
-constexpr double MIN_ALT     = 150.0;  // km; below this it's decaying/garbage
-constexpr int    MIN_TRAIN   = 8;      // a real train has many members
+constexpr double MIN_ALT     = 220.0;  // km; below this it's a decaying batch, not a fresh train
+constexpr int    MIN_TRAIN   = 8;      // members for a confident "train" pick
+constexpr int    MIN_FALLBACK= 4;      // members to report a (smaller) train at all
 constexpr double RAAN_TOL    = 6.0;    // deg; cluster width around the plane
 constexpr int    NBIN        = 36;     // RAAN histogram bins (10 deg each)
 constexpr double MU_EARTH    = 398600.4418;   // km^3/s^2
@@ -139,7 +140,7 @@ int load() {
         String l1   = f.readStringUntil('\n');
         String l2   = f.readStringUntil('\n');
         name.trim(); l1.trim(); l2.trim();
-        if (l1.length() < 60 || l2.length() < 60) continue;
+        if (l1.length() < 60 || l2.length() < 63) continue;
         if (l1[0] != '1' || l2[0] != '2') continue;
         addEntry(name, l1, l2);
     }
@@ -186,7 +187,7 @@ int fetch() {
                         ln[li++] = line;
                         if (li == 3) {
                             const String& nm = ln[0]; const String& l1 = ln[1]; const String& l2 = ln[2];
-                            if (l1.length() >= 60 && l2.length() >= 60 && l1[0] == '1' && l2[0] == '2'
+                            if (l1.length() >= 60 && l2.length() >= 63 && l1[0] == '1' && l2[0] == '2'
                                 && ciHas(nm.c_str(), "STARLINK")) {
                                 double mm = l2.substring(52, 63).toFloat();
                                 double alt = altFromMM(mm);
@@ -214,15 +215,31 @@ int fetch() {
     raw.close();
     http.end();
 
-    // Pick the train's plane: the lowest-mean-altitude cluster (= freshest, tightest)
-    // among bins with a real population; fall back to the most-populous fresh bin.
-    int tb = -1; double bestAlt = 1e9, bestN = 0;
-    for (int b = 0; b < NBIN; b++)
-        if (hN[b] >= MIN_TRAIN) { double m = hAlt[b] / hN[b]; if (m < bestAlt) { bestAlt = m; tb = b; } }
-    if (tb < 0) for (int b = 0; b < NBIN; b++) if (hN[b] > bestN) { bestN = hN[b]; tb = b; }
-    if (tb < 0) { LittleFS.remove(STARLINK_RAW); clearCache(); s_count = 0; s_lead = -1; return 0; }
-    double targetRaan = atan2(hS[tb], hC[tb]) * RAD2DEG;
-    if (targetRaan < 0) targetRaan += 360;
+    // Pick the train's orbital plane. Bins are hard 10deg slices, so a launch can
+    // straddle a boundary - MERGE each bin with neighbours whose circular-mean RAAN
+    // is within RAAN_TOL (one plane) before judging it. Prefer the freshest (lowest
+    // mean altitude) merged cluster with >= MIN_TRAIN members; else the largest
+    // merged cluster if it clears MIN_FALLBACK; else honestly report no train.
+    bool   found = false; double bestAlt = 1e9, targetRaan = 0;
+    int    fbN = 0; double fbRaan = 0;
+    for (int b = 0; b < NBIN; b++) {
+        if (hN[b] == 0) continue;
+        double rb = atan2(hS[b], hC[b]) * RAD2DEG; if (rb < 0) rb += 360;
+        int mN = 0; double mAlt = 0, mS = 0, mC = 0;
+        for (int k = 0; k < NBIN; k++) {
+            if (hN[k] == 0) continue;
+            double rk = atan2(hS[k], hC[k]) * RAD2DEG; if (rk < 0) rk += 360;
+            if (circDist(rb, rk) <= RAAN_TOL) { mN += hN[k]; mAlt += hAlt[k]; mS += hS[k]; mC += hC[k]; }
+        }
+        double meanAlt = mAlt / mN;
+        double mRaan   = atan2(mS, mC) * RAD2DEG; if (mRaan < 0) mRaan += 360;
+        if (mN >= MIN_TRAIN && meanAlt < bestAlt) { bestAlt = meanAlt; targetRaan = mRaan; found = true; }
+        if (mN > fbN) { fbN = mN; fbRaan = mRaan; }
+    }
+    if (!found) {
+        if (fbN >= MIN_FALLBACK) targetRaan = fbRaan;
+        else { LittleFS.remove(STARLINK_RAW); clearCache(); s_count = 0; s_lead = -1; return 0; }
+    }
 
     // Pass 2: collect that cluster (RAAN within tolerance) into the train + cache.
     s_count = 0; s_lead = -1;
@@ -233,7 +250,7 @@ int fetch() {
         String l1   = rd.readStringUntil('\n');
         String l2   = rd.readStringUntil('\n');
         name.trim(); l1.trim(); l2.trim();
-        if (l1.length() < 60 || l2.length() < 60) continue;
+        if (l1.length() < 60 || l2.length() < 63) continue;
         double raan = l2.substring(17, 25).toFloat();
         if (circDist(raan, targetRaan) > RAAN_TOL) continue;
         addEntry(name, l1, l2);
