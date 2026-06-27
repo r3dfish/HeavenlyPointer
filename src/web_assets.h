@@ -47,6 +47,10 @@ small{color:var(--mut)}
       <button class=sec id=tb1 onclick=pick(1,0)>&#9728; Sun</button>
       <button class=sec id=tb2 onclick=pick(2,0)>&#9790; Moon</button>
       <button class=sec id=tb6 onclick=pick(6,0)>&#9992; Aircraft</button>
+      <button class=sec id=tb7 onclick=pick(7,0)>&#128752; Starlink train</button>
+    </div>
+    <div id=slinfo style="margin-top:6px;display:none"><small style=color:var(--mut)></small>
+      <button class=sec id=slref onclick="act('slfetch')" style="width:auto;padding:2px 8px;margin-left:6px">&#8635; refresh train</button>
     </div>
     <div class=grid style=margin-top:8px>
       <div class=kv><span>Planet</span><select id=psel onchange=pick(3,this.value)></select></div>
@@ -324,11 +328,19 @@ async function refresh(){
     }
     $('sats').textContent=s.satCount;
     // target picker: highlight the active category, sync the dropdowns + note
-    [0,1,2,6].forEach(c=>{const b=$('tb'+c); if(b) b.style.outline=(s.tcat===c)?'2px solid var(--acc)':'';});
+    [0,1,2,6,7].forEach(c=>{const b=$('tb'+c); if(b) b.style.outline=(s.tcat===c)?'2px solid var(--acc)':'';});
     if(s.tcat===3 && $('psel').options.length) $('psel').value=s.tidx;
     if(s.tcat===4 && $('ssel').options.length) $('ssel').value=s.tidx;
-    const cats=['Satellites (auto)','Sun','Moon','Planet','Star / deep-sky','Favorite','Aircraft'];
+    const cats=['Satellites (auto)','Sun','Moon','Planet','Star / deep-sky','Favorite','Aircraft','Starlink train'];
     $('tgtnote').textContent='current: '+(cats[s.tcat]||'?')+(s.kind?(' — '+s.name):'');
+    // Starlink train info line (only on that category)
+    const sli=$('slinfo');
+    if(sli){
+      if(s.tcat===7){ sli.style.display='block';
+        sli.querySelector('small').textContent = s.slSize ?
+          (s.slSize+' sats · ~'+Math.round(s.slAltKm)+' km · '+s.slShell+' shell') : 'no fresh train loaded';
+      } else sli.style.display='none';
+    }
     const hd=$('headstat');
     if(hd){
       if(!s.magPresent){ hd.style.color='var(--warn)'; hd.textContent='⚠ no magnetometer detected — use Manual'; }

@@ -83,6 +83,14 @@ device docs: <https://docs.m5stack.com/en/StackChan>.
   between fetches so the head tracks smoothly and the readouts evolve as it climbs/descends.
   The **search radius is web-adjustable** — tighten it near a busy airport, widen it out in
   the country. Online-only (needs WiFi).
+- **Starlink train** — track a freshly-launched **Starlink "train"**, the string of ~20–60
+  satellites that fly in a tight line for days after a launch before raising orbit and
+  spreading out (a spectacular naked-eye string of moving dots). It pulls Celestrak's
+  **recent-launch** data and automatically identifies the **freshest cluster** — lowest
+  orbit, so least spread and best viewing — by clustering the new Starlinks by orbital
+  plane, then **SGP4-tracks** it: the head follows the most-overhead member as the line
+  crosses the sky, and **counts down to the next train pass** when it's not up. Loads on
+  demand (a one-time ~95 KB download), then runs offline from cache.
 - **Sun page** — today's **sunrise / sunset / solar noon** + day length.
 - **Moon page** — the **phase** name and **% illuminated** with a **phase-accurate Moon
   icon**, plus **moonrise / moonset**.

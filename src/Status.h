@@ -29,6 +29,7 @@ extern LiveStatus g_status;
 // Requests raised by the web UI, consumed (and cleared) in trackTick():
 extern bool g_tleRefetchNeeded;   // re-download the TLE catalog (group changed)
 extern bool g_relocateNeeded;     // re-run IP geolocation
+extern bool g_starlinkFetchNeeded;// re-download the Starlink train (last-30-days)
 extern bool g_calibrateMagNeeded; // run the magnetometer calibration routine
 extern bool g_applyHeadingNeeded; // re-apply the forward bearing (heading settings changed)
 

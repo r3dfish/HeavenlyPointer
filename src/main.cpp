@@ -28,6 +28,7 @@
 #include "WebControl.h"
 #include "Ephem.h"
 #include "Aircraft.h"
+#include "Starlink.h"
 
 enum State { ST_PROVISION, ST_CONNECT, ST_FETCH, ST_CALIBRATE, ST_TRACK, ST_SLEEP };
 static State state;
@@ -36,6 +37,7 @@ static State state;
 LiveStatus g_status;
 bool       g_tleRefetchNeeded = false;
 bool       g_relocateNeeded   = false;
+bool       g_starlinkFetchNeeded = false;   // (re)download the Starlink train (heavy, web/lazy)
 bool       g_sleepNow         = false;
 bool       g_testMode         = false;
 uint32_t   g_lastTestCmdMs    = 0;
@@ -60,7 +62,7 @@ static bool     s_idleRelaxed = false;
 // next-pass countdown). The rest point at one chosen object via the offline
 // ephemeris (Sun/Moon/planets/stars). Cycled on-screen: top-center tap changes
 // category, top-corner taps step next/prev within it.
-enum TargetCat : uint8_t { CAT_SAT_AUTO, CAT_SUN, CAT_MOON, CAT_PLANET, CAT_STAR, CAT_FAVORITE, CAT_AIRCRAFT, CAT_COUNT };
+enum TargetCat : uint8_t { CAT_SAT_AUTO, CAT_SUN, CAT_MOON, CAT_PLANET, CAT_STAR, CAT_FAVORITE, CAT_AIRCRAFT, CAT_STARLINK, CAT_COUNT };
 uint8_t g_targetCat = CAT_SAT_AUTO;        // extern in Status.h - the web picker writes it too
 int     g_targetIdx = 0;                   // index within the category (planet #, star #)
 
@@ -212,7 +214,9 @@ static void doFetch() {
     }
     Sky::setSite(settings.lat, settings.lon, settings.altM);
     Aircraft::setSite(settings.lat, settings.lon, settings.altM);
+    Starlink::setSite(settings.lat, settings.lon, settings.altM);
     Sky::setMinElevation(settings.minElevation);
+    Starlink::setMinElevation(settings.minElevation);
     Sky::setFilter(settings.filter);
     Sky::setOrbitClass(settings.orbitClass);
     ServoHead::setLimits(settings.panLimit, settings.minElevation, settings.maxElevation);
@@ -254,7 +258,9 @@ static bool doFetchOffline() {
     UI::status("Offline mode", TFT_CYAN, "using cached data");
     Sky::setSite(settings.lat, settings.lon, settings.altM);
     Aircraft::setSite(settings.lat, settings.lon, settings.altM);
+    Starlink::setSite(settings.lat, settings.lon, settings.altM);
     Sky::setMinElevation(settings.minElevation);
+    Starlink::setMinElevation(settings.minElevation);
     Sky::setFilter(settings.filter);
     Sky::setOrbitClass(settings.orbitClass);
     ServoHead::setLimits(settings.panLimit, settings.minElevation, settings.maxElevation);
@@ -333,7 +339,24 @@ static const char* targetCatName(uint8_t c) {
     switch (c) { case CAT_SAT_AUTO: return "Satellites"; case CAT_SUN: return "Sun";
                  case CAT_MOON: return "Moon"; case CAT_PLANET: return "Planets";
                  case CAT_STAR: return "Stars/DSO"; case CAT_FAVORITE: return "Favorites";
-                 default: return "Aircraft"; }
+                 case CAT_AIRCRAFT: return "Aircraft"; case CAT_STARLINK: return "Starlink train";
+                 default: return "Satellites"; }
+}
+// Make sure the Starlink train is ready when the user switches to it: load the
+// cached train, and queue a (heavy) refetch if it's missing or >24h stale. When
+// offline we just keep the cache (the refetch is gated on connectivity).
+static void ensureStarlink() {
+    if (Starlink::trainSize() == 0) Starlink::load();
+    time_t now = Net::nowUtc();
+    // Throttle: don't re-attempt within 5 min of the last try, so a failed or
+    // "no fresh train" fetch doesn't re-download the ~95KB catalog on every
+    // category re-entry.
+    uint32_t la = Starlink::lastAttempt();
+    if (la != 0 && now > (time_t)la && now - (time_t)la < 300) return;
+    bool stale = (Starlink::fetchedAt() == 0) ||
+                 (now > (time_t)Starlink::fetchedAt() &&
+                  now - (time_t)Starlink::fetchedAt() > 24UL * 3600UL);
+    if (Starlink::trainSize() == 0 || stale) g_starlinkFetchNeeded = true;
 }
 // Point the Sky name filter at the chosen favorite (so the satellite pipeline
 // tracks + counts down to just that sat); restore the user's filter otherwise.
@@ -371,6 +394,7 @@ static void targetCycleCategory() {
     g_targetCat = (uint8_t)((g_targetCat + 1) % CAT_COUNT);
     g_targetIdx = targetBestIndex();
     if (g_targetCat == CAT_AIRCRAFT) Aircraft::autoSelect();   // fresh entry: auto best-reachable
+    if (g_targetCat == CAT_STARLINK) ensureStarlink();         // load/refresh the train
     applyTargetFilter();
     s_idleSince = 0;                                        // re-home for the new target
     s_forceRedraw = true;
@@ -394,10 +418,11 @@ static void targetStep(int dir) {
 // Set the active target directly (used by the web picker). Clamps the index to
 // the category. Declared in Status.h.
 void setTarget(uint8_t cat, int idx) {
-    g_targetCat = (cat <= CAT_AIRCRAFT) ? cat : CAT_SAT_AUTO;
+    g_targetCat = (cat <= CAT_STARLINK) ? cat : CAT_SAT_AUTO;
     int n = targetCount();
     g_targetIdx = (n > 0) ? ((idx % n) + n) % n : 0;
     if (g_targetCat == CAT_AIRCRAFT) Aircraft::autoSelect();   // web picked Aircraft: auto best-reachable
+    if (g_targetCat == CAT_STARLINK) ensureStarlink();         // web picked Starlink: load/refresh train
     applyTargetFilter();
     s_idleSince   = 0;
     s_forceRedraw = true;
@@ -497,6 +522,7 @@ static void trackTick() {
             settings.save();
             Sky::setSite(la, lo, al);
             Aircraft::setSite(la, lo, al);
+            Starlink::setSite(la, lo, al);
             g_geoStatus = GEO_OK; g_geoCity = city;
         } else {
             g_geoStatus = GEO_FAIL;
@@ -506,6 +532,18 @@ static void trackTick() {
         g_tleRefetchNeeded = false;
         refetchCatalog(now);
         lastFetchAttempt = ms;
+    }
+    // Heavy Starlink-train download (~95KB last-30-days). Done here (not in the tap
+    // handler) with a status screen; the head holds position meanwhile.
+    if (g_starlinkFetchNeeded && Net::isConnected()) {
+        g_starlinkFetchNeeded = false;
+        UI::status("Loading Starlink train", TFT_CYAN, "scanning recent launches...");
+        int n = Starlink::fetch();
+        UI::status(n > 0 ? (String(n) + "-sat train loaded").c_str()
+                         : (n == 0 ? "no fresh train right now" : "train download failed"),
+                   n > 0 ? TFT_GREEN : TFT_RED);
+        delay(900);
+        s_forceRedraw = true;
     }
     // Opportunistic refresh when the catalog is stale - throttled to every
     // 5 min so a failing download doesn't hammer Celestrak (or block the loop)
@@ -524,11 +562,13 @@ static void trackTick() {
         // offline ephemeris.
         bool satMode = (g_targetCat == CAT_SAT_AUTO || g_targetCat == CAT_FAVORITE);
         bool aircraftMode = (g_targetCat == CAT_AIRCRAFT);
+        bool starlinkMode = (g_targetCat == CAT_STARLINK);
         Target t = satMode      ? Sky::update(now)
                  : aircraftMode ? aircraftTick(ms)
+                 : starlinkMode ? Starlink::update(now)
                  :                ephemTarget(now);
 
-        g_status.satCount = Sky::count();
+        g_status.satCount = starlinkMode ? Starlink::trainSize() : Sky::count();
         g_status.utc      = now;
 
         // Guard C: don't hold the servos against gravity on a draining battery
@@ -647,6 +687,30 @@ static void trackTick() {
                 else
                     UI::drawTargetWait("Aircraft", t.name, (float)t.az, (float)t.el,
                                        (float)settings.minElevation, now, 3);
+            } else if (starlinkMode) {
+                // Starlink train: count down to its next pass (like satellites, but
+                // over just the train), or say so if there's no fresh train loaded.
+                g_status.name[0] = 0;
+                if (Starlink::trainSize() == 0) {
+                    g_status.hasNext = false;
+                    UI::drawTargetWait("Starlink train",
+                                       Net::isConnected() ? "no fresh train right now" : "needs WiFi",
+                                       0.0f, -99.0f, (float)settings.minElevation, now, 0);
+                } else {
+                    bool aosArrived = nextPass.valid && now >= nextPass.aosUnix;
+                    if (nextPassMs == 0 ||
+                        (aosArrived && ms - nextPassMs > 5000UL) ||
+                        ms - nextPassMs > 60000UL) {
+                        nextPass = Starlink::nextPass(now);
+                        nextPassMs = ms;
+                    }
+                    g_status.hasNext     = nextPass.valid;
+                    g_status.nextInReach = nextPass.inReach;
+                    strncpy(g_status.nextName, nextPass.name, sizeof(g_status.nextName) - 1);
+                    g_status.nextName[sizeof(g_status.nextName) - 1] = 0;
+                    if (nextPass.valid) g_status.nextAos = nextPass.aosUnix;
+                    UI::drawSearching(now, Starlink::trainSize(), nextPass, "Starlink train", "");
+                }
             } else {
                 // A chosen celestial object that's below the horizon or out of the
                 // head's reach: show where it is and why it can't be pointed at.

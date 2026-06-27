@@ -13,6 +13,7 @@
 #include "Net.h"
 #include "Ephem.h"
 #include "Aircraft.h"
+#include "Starlink.h"
 #include <M5Unified.h>
 #include <WiFi.h>
 #include <WebServer.h>
@@ -133,13 +134,18 @@ void handleStatus() {
     // ---- active target (drives the picker + lets the page adapt the HUD) ----
     d["tcat"] = g_targetCat;                         // 0 sat / 1 sun / 2 moon / 3 planet / 4 star
     d["tidx"] = g_targetIdx;
-    d["kind"] = (g_targetCat == 0 || g_targetCat == 5) ? 0   // sat / favorite
+    d["kind"] = (g_targetCat == 0 || g_targetCat == 5 || g_targetCat == 7) ? 0  // sat / favorite / starlink
               : (g_targetCat == 4) ? 2                       // star
               : (g_targetCat == 6) ? 3                       // aircraft
               : 1;                                           // sun / moon / planet
     if (g_targetCat == 6) {                          // aircraft: how many in range + fetch health
         d["acCount"] = Aircraft::count();
         d["acFetch"] = Aircraft::lastCode();         // 200 ok; <0 connect; -200 parse; other = HTTP
+    }
+    if (g_targetCat == 7) {                          // starlink train summary (for the HUD label)
+        d["slSize"]  = Starlink::trainSize();
+        d["slAltKm"] = Starlink::trainAltKm();
+        d["slShell"] = (Starlink::trainInc() > 80.0f) ? "polar" : "inclined";
     }
     auto hhmm = [&](time_t t) -> String {
         if (t == 0) return String("--:--");
@@ -194,6 +200,24 @@ void handleSats() {
     JsonArray a = d["sats"].to<JsonArray>();
     int n = Sky::count();
     for (int i = 0; i < n; i++) a.add(Sky::nameAt(i));
+    String out; serializeJson(d, out);
+    sendJson(200, out);
+}
+
+// ---- GET /starlink.json : the identified train + its next pass ------------
+void handleStarlink() {
+    JsonDocument d;
+    int n = Starlink::trainSize();
+    d["size"]   = n;
+    d["altKm"]  = Starlink::trainAltKm();
+    d["inc"]    = Starlink::trainInc();
+    d["shell"]  = (Starlink::trainInc() > 80.0f) ? "polar" : "inclined";
+    d["lead"]   = Starlink::leadName();
+    uint32_t fa = Starlink::fetchedAt();
+    time_t now = Net::nowUtc();
+    d["ageHrs"] = (fa && now > (time_t)fa) ? (double)(now - (time_t)fa) / 3600.0 : -1.0;
+    // (next-pass countdown comes via status.json's nextInSec while on this category;
+    //  not recomputed here - nextPass() is heavy SGP4 over the whole train.)
     String out; serializeJson(d, out);
     sendJson(200, out);
 }
@@ -253,6 +277,7 @@ void handleConfigPost() {
         if (m > 85) m = 85;
         settings.minElevation = m;
         Sky::setMinElevation((float)m);
+        Starlink::setMinElevation((float)m);
     }
     if (server.hasArg("maxel")) {
         double m = server.arg("maxel").toDouble();
@@ -387,6 +412,7 @@ void handleTest() {
 void handleAction() {
     String cmd = server.arg("cmd");
     if      (cmd == "refetch")  g_tleRefetchNeeded = true;
+    else if (cmd == "slfetch")  g_starlinkFetchNeeded = true;   // (re)download Starlink train
     else if (cmd == "relocate") g_relocateNeeded   = true;
     else if (cmd == "park")     ServoHead::park();
     else if (cmd == "next")     { g_targetCat == 6 ? Aircraft::selectStep(+1) : Sky::selectNext(); }
@@ -419,6 +445,7 @@ void begin() {
     server.on("/status.json", HTTP_GET,  handleStatus);
     server.on("/targets.json",HTTP_GET,  handleTargets);
     server.on("/sats.json",   HTTP_GET,  handleSats);
+    server.on("/starlink.json",HTTP_GET, handleStarlink);
     server.on("/config.json", HTTP_GET,  handleConfigJson);
     server.on("/config",      HTTP_POST, handleConfigPost);
     server.on("/action",      HTTP_POST, handleAction);
