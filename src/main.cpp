@@ -925,17 +925,14 @@ void loop() {
     if ((state == ST_TRACK || state == ST_SLEEP) && !g_testMode && M5.Touch.getCount()) {
         auto d = M5.Touch.getDetail();
         if (d.wasPressed()) {
-            // Count EVERY tap toward the standby gesture - including one that lands on
-            // the top browse strip - so a stray strip tap doesn't cost an extra tap
-            // (the reason it took 5 taps to sleep but only 4 to wake). Four quick taps
-            // anywhere toggle standby; any other top-strip tap browses the category.
-            if (quadTap()) {
-                g_sleepNow = !g_sleepNow;                    // 4 quick taps anywhere: sleep <-> wake
-            } else if (state == ST_TRACK && d.y < 44) {
-                if (d.x < 70)       targetStep(-1);          // top-left:  prev item
-                else if (d.x > 250) targetStep(+1);          // top-right: next item
-                else                targetCycleCategory();   // top-center: category
+            bool browsed = false;
+            if (state == ST_TRACK && d.y < 44) {            // top strip = browse (doesn't count
+                if (d.x < 70)       { targetStep(-1);        browsed = true; }  // top-left:  prev
+                else if (d.x > 250) { targetStep(+1);        browsed = true; }  // top-right: next
+                else                { targetCycleCategory(); browsed = true; }  // top-center: category
             }
+            // ...toward the standby gesture: 4 quick taps OFF the browse strip toggle it.
+            if (!browsed && quadTap()) g_sleepNow = !g_sleepNow;   // 4 taps: sleep <-> wake
         }
     }
 
