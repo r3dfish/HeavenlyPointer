@@ -6,3 +6,6 @@
 
 # Personal multi-root VS Code workspaces (machine-specific paths)
 *.code-workspace
+
+# built firmware images (attached to Releases, not committed)
+/*.bin
